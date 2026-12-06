@@ -9,6 +9,7 @@ import {
   deleteNote,
   updateNotebook,
   Note,
+  NoteComment,
   Tag,
   getNoteTags,
   useQuickNotes,
@@ -205,6 +206,48 @@ export default function NotebooksPage() {
     );
   }
 
+  function handleChangeQuickNoteDevMode(noteId: string, devMode: boolean) {
+    saveQuickNotes(
+      quickNotes.map((n) =>
+        n.id === noteId
+          ? { ...n, devMode, updatedAt: new Date().toISOString() }
+          : n,
+      ),
+    );
+    setSelectedQuickNote((prev) =>
+      prev && prev.id === noteId ? { ...prev, devMode } : prev,
+    );
+  }
+
+  function handleChangeQuickNoteCode(noteId: string, code: string) {
+    saveQuickNotes(
+      quickNotes.map((n) =>
+        n.id === noteId
+          ? { ...n, code, updatedAt: new Date().toISOString() }
+          : n,
+      ),
+    );
+    setSelectedQuickNote((prev) =>
+      prev && prev.id === noteId ? { ...prev, code } : prev,
+    );
+  }
+
+  function handleChangeQuickNoteComments(
+    noteId: string,
+    comments: NoteComment[],
+  ) {
+    saveQuickNotes(
+      quickNotes.map((n) =>
+        n.id === noteId
+          ? { ...n, comments, updatedAt: new Date().toISOString() }
+          : n,
+      ),
+    );
+    setSelectedQuickNote((prev) =>
+      prev && prev.id === noteId ? { ...prev, comments } : prev,
+    );
+  }
+
   function handleDeleteQuickNoteAndClose(noteId: string) {
     saveQuickNotes(deleteQuickNote(quickNotes, noteId));
     setSelectedQuickNote(null);
@@ -387,6 +430,27 @@ export default function NotebooksPage() {
     if (!selectedNote) return;
     saveNotebooks(
       updaetNote(notebooks, selectedNote.notebookId, noteId, { tags }),
+    );
+  }
+
+  function handleChangeDevMode(noteId: string, devMode: boolean) {
+    if (!selectedNote) return;
+    saveNotebooks(
+      updaetNote(notebooks, selectedNote.notebookId, noteId, { devMode }),
+    );
+  }
+
+  function handleChangeCode(noteId: string, code: string) {
+    if (!selectedNote) return;
+    saveNotebooks(
+      updaetNote(notebooks, selectedNote.notebookId, noteId, { code }),
+    );
+  }
+
+  function handleChangeComments(noteId: string, comments: NoteComment[]) {
+    if (!selectedNote) return;
+    saveNotebooks(
+      updaetNote(notebooks, selectedNote.notebookId, noteId, { comments }),
     );
   }
 
@@ -1402,6 +1466,15 @@ export default function NotebooksPage() {
             onChangeTags={(tags) =>
               handleChangeQuickNoteTags(selectedQuickNote.id, tags)
             }
+            onChangeDevMode={(devMode) =>
+              handleChangeQuickNoteDevMode(selectedQuickNote.id, devMode)
+            }
+            onChangeCode={(code) =>
+              handleChangeQuickNoteCode(selectedQuickNote.id, code)
+            }
+            onChangeComments={(comments) =>
+              handleChangeQuickNoteComments(selectedQuickNote.id, comments)
+            }
             onClose={() => setSelectedQuickNote(null)}
             onDelete={() => handleDeleteQuickNoteAndClose(selectedQuickNote.id)}
           />
@@ -1419,6 +1492,13 @@ export default function NotebooksPage() {
                 onChangeTitle={(t) => handleChangeTitle(note.id, t)}
                 onChangeContent={(c) => handleChangeContent(note.id, c)}
                 onChangeTags={(tags) => handleChangeTags(note.id, tags)}
+                onChangeDevMode={(devMode) =>
+                  handleChangeDevMode(note.id, devMode)
+                }
+                onChangeCode={(code) => handleChangeCode(note.id, code)}
+                onChangeComments={(comments) =>
+                  handleChangeComments(note.id, comments)
+                }
                 onClose={() => setSelectedNote(null)}
               />
             );

@@ -101,10 +101,28 @@ body {
 /* estilos del editor tiptap */
 .tiptap {
   outline: none;
-  min-height: 420px;
+  min-height: 320px;
   font-size: 1.0625rem;
   line-height: 1.75;
-  color: #1d1d1f;
+  color: var(--color-text);
+}
+
+.tiptap > :first-child {
+  margin-top: 0;
+}
+
+.tiptap img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1em 0;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+}
+
+.tiptap img.ProseMirror-selectednode {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
 }
 
 .tiptap h1 {
@@ -145,22 +163,24 @@ body {
 }
 
 .tiptap blockquote {
-  border-left: 3px solid #e5e5ea;
+  border-left: 3px solid var(--color-border-strong);
   padding-left: 1rem;
   margin: 1em 0;
-  color: #6e6e73;
+  color: var(--color-text-3);
 }
 
 .tiptap code {
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 0.875em;
-  background: #f5f5f7;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
   border-radius: 6px;
   padding: 0.15em 0.4em;
 }
 
 .tiptap pre {
-  background: #f5f5f7;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
   border-radius: 12px;
   padding: 1rem 1.25rem;
   margin: 1em 0;
@@ -174,7 +194,7 @@ body {
 
 .tiptap hr {
   border: none;
-  border-top: 1px solid #e5e5ea;
+  border-top: 1px solid var(--color-border);
   margin: 2em 0;
 }
 
@@ -183,7 +203,7 @@ body {
 }
 
 .tiptap p.is-editor-empty:first-child::before {
-  color: #d1d5db;
+  color: var(--color-border-strong);
   content: attr(data-placeholder);
   float: left;
   height: 0;

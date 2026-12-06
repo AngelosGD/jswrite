@@ -23,6 +23,12 @@ export const TAG_COLORS = [
   "#14b8a6",
 ];
 
+export type NoteComment = {
+  id: string;
+  content: string;
+  createdAt: string;
+};
+
 export type Note = {
   id: string;
   title: string;
@@ -30,6 +36,9 @@ export type Note = {
   pinned: boolean;
   type?: "quick";
   tags?: Tag[];
+  devMode?: boolean;
+  code?: string;
+  comments?: NoteComment[];
   createdAt: string;
   updatedAt: string;
 };
@@ -204,6 +213,14 @@ const NOTE_TITLES = [
 export function createNoteTitle(): string {
   const index = Math.floor(Math.random() * NOTE_TITLES.length);
   return NOTE_TITLES[index];
+}
+
+export function createNoteComment(content: string): NoteComment {
+  return {
+    id: crypto.randomUUID(),
+    content: content.trim(),
+    createdAt: new Date().toISOString(),
+  };
 }
 
 export function addNote(

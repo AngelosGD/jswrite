@@ -29,6 +29,8 @@ export type NoteComment = {
   createdAt: string;
 };
 
+export type DevPanelId = "notes" | "code" | "console";
+
 export type Note = {
   id: string;
   title: string;
@@ -37,6 +39,7 @@ export type Note = {
   type?: "quick";
   tags?: Tag[];
   devMode?: boolean;
+  devPanelOrder?: DevPanelId[];
   code?: string;
   comments?: NoteComment[];
   createdAt: string;

@@ -13,6 +13,7 @@ import {
   Notebook,
   Note,
   NoteComment,
+  DevPanelId,
   Tag,
   getNoteTags,
   createTag,
@@ -35,7 +36,10 @@ type EditorNodeProps = {
   onChangeTags: (tags: Tag[]) => void;
   onChangeDevMode?: (devMode: boolean) => void;
   onChangeCode?: (code: string) => void;
+  onChangePanelOrder?: (order: DevPanelId[]) => void;
   onChangeComments?: (comments: NoteComment[]) => void;
+  focusMode?: boolean;
+  onToggleFocusMode?: () => void;
   onClose: () => void;
   onDelete: () => void;
 };
@@ -64,6 +68,16 @@ const plainText = (html: string) =>
     .replace(/&nbsp;/g, " ")
     .trim();
 
+const DEFAULT_DEV_PANELS: DevPanelId[] = ["notes", "code", "console"];
+
+const resolvePanelOrder = (order?: DevPanelId[]): DevPanelId[] => {
+  const valid = (order ?? []).filter((id) =>
+    DEFAULT_DEV_PANELS.includes(id),
+  );
+  const missing = DEFAULT_DEV_PANELS.filter((id) => !valid.includes(id));
+  return [...valid, ...missing];
+};
+
 export default function NoteEditor({
   notebook,
   note,
@@ -72,7 +86,10 @@ export default function NoteEditor({
   onChangeTags,
   onChangeDevMode,
   onChangeCode,
+  onChangePanelOrder,
   onChangeComments,
+  focusMode = false,
+  onToggleFocusMode,
   onClose,
   onDelete,
 }: EditorNodeProps) {
@@ -83,12 +100,15 @@ export default function NoteEditor({
   const [draftTag, setDraftTag] = useState("");
   const [draftComment, setDraftComment] = useState("");
   const [consoleOutput, setConsoleOutput] = useState<string | null>(null);
+  const [draggingPanel, setDraggingPanel] = useState<DevPanelId | null>(null);
+  const [dragOverPanel, setDragOverPanel] = useState<DevPanelId | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const tagRef = useRef<HTMLDivElement>(null);
 
   const tags = getNoteTags(note);
   const comments = note.comments ?? [];
   const devMode = note.devMode ?? false;
+  const panelOrder = resolvePanelOrder(note.devPanelOrder);
 
   const commitTag = () => {
     const tag = createTag(tags, draftTag);
@@ -217,6 +237,77 @@ export default function NoteEditor({
     return text ? text.split(/\s+/).filter(Boolean).length : 0;
   }, [note.content]);
 
+  const panelOrderValue = (id: DevPanelId) =>
+    devMode ? panelOrder.indexOf(id) : undefined;
+
+  const movePanel = (from: DevPanelId, to: DevPanelId) => {
+    if (from === to) return;
+    const next = panelOrder.filter((id) => id !== from);
+    const index = next.indexOf(to);
+    next.splice(index < 0 ? next.length : index, 0, from);
+    onChangePanelOrder?.(next);
+  };
+
+  const handlePanelDragStart =
+    (id: DevPanelId) => (event: React.DragEvent<HTMLButtonElement>) => {
+      setDraggingPanel(id);
+      event.dataTransfer.effectAllowed = "move";
+    };
+
+  const handlePanelDragOver =
+    (id: DevPanelId) => (event: React.DragEvent<HTMLElement>) => {
+      if (!draggingPanel) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      setDragOverPanel(id);
+    };
+
+  const handlePanelDragLeave =
+    (id: DevPanelId) => (event: React.DragEvent<HTMLElement>) => {
+      if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+      setDragOverPanel((prev) => (prev === id ? null : prev));
+    };
+
+  const handlePanelDrop = (target: DevPanelId) => {
+    if (draggingPanel) movePanel(draggingPanel, target);
+    setDraggingPanel(null);
+    setDragOverPanel(null);
+  };
+
+  const resetPanelDrag = () => {
+    setDraggingPanel(null);
+    setDragOverPanel(null);
+  };
+
+  const renderGrip = (id: DevPanelId, dark = false) => (
+    <button
+      type="button"
+      draggable
+      onDragStart={handlePanelDragStart(id)}
+      onDragEnd={resetPanelDrag}
+      title="Arrastrar para mover este panel"
+      aria-label="Mover panel"
+      className={`grid size-6 shrink-0 cursor-grab place-items-center rounded-md transition active:cursor-grabbing ${
+        dark
+          ? "text-white/35 hover:bg-white/10 hover:text-white/70"
+          : "text-text-3 hover:bg-surface-2 hover:text-text-2"
+      }`}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        className="size-3.5"
+      >
+        <circle cx="9" cy="6" r="1.5" />
+        <circle cx="15" cy="6" r="1.5" />
+        <circle cx="9" cy="12" r="1.5" />
+        <circle cx="15" cy="12" r="1.5" />
+        <circle cx="9" cy="18" r="1.5" />
+        <circle cx="15" cy="18" r="1.5" />
+      </svg>
+    </button>
+  );
+
   return (
     <div className="flex h-full flex-col bg-bg">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-bg/80 px-4 py-3 backdrop-blur-xl sm:px-6">
@@ -260,6 +351,44 @@ export default function NoteEditor({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleFocusMode}
+            aria-label={
+              focusMode ? "Salir de pantalla completa" : "Pantalla completa"
+            }
+            title={
+              focusMode ? "Salir de pantalla completa" : "Pantalla completa"
+            }
+            className="grid size-9 place-items-center rounded-full border border-border bg-surface text-text-3 transition hover:border-border-strong hover:text-text active:scale-95"
+          >
+            {focusMode ? (
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="size-4"
+              >
+                <path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6" />
+              </svg>
+            ) : (
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="size-4"
+              >
+                <path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6" />
+              </svg>
+            )}
+          </button>
+
           <button
             type="button"
             disabled
@@ -441,16 +570,25 @@ export default function NoteEditor({
         <div
           className={`grid min-h-0 gap-3 ${
             devMode
-              ? "xl:h-full xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.85fr)]"
+              ? "xl:h-full xl:grid-cols-3"
               : "lg:h-full lg:grid-cols-[minmax(0,1fr)_340px]"
           }`}
         >
           <section
+            style={{ order: panelOrderValue("notes") }}
+            onDragOver={handlePanelDragOver("notes")}
+            onDragLeave={handlePanelDragLeave("notes")}
+            onDrop={() => handlePanelDrop("notes")}
             className={`flex min-h-[68vh] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04),0_18px_50px_rgba(28,25,23,0.05)] ${
               devMode ? "xl:min-h-0 xl:h-full" : "lg:min-h-0 lg:h-full"
-            }`}
+            } ${dragOverPanel === "notes" ? "ring-2 ring-brand/50" : ""}`}
           >
-            <div className="border-b border-border px-5 pt-5 pb-4 sm:px-7 sm:pt-6">
+            <div className="relative border-b border-border px-5 pt-5 pb-4 sm:px-7 sm:pt-6">
+              {devMode && (
+                <span className="absolute right-4 top-4">
+                  {renderGrip("notes")}
+                </span>
+              )}
               {editingTitle ? (
                 <input
                   autoFocus
@@ -465,7 +603,7 @@ export default function NoteEditor({
                     }
                   }}
                   placeholder="Sin título"
-                  className="w-full bg-transparent font-serif text-3xl leading-tight tracking-tight text-text outline-none placeholder:text-text-3/40 sm:text-4xl"
+                  className="w-full bg-transparent pr-10 font-serif text-3xl leading-tight tracking-tight text-text outline-none placeholder:text-text-3/40 sm:text-4xl"
                 />
               ) : (
                 <h1
@@ -473,7 +611,7 @@ export default function NoteEditor({
                     setDraftTitle(note.title);
                     setEditingTitle(true);
                   }}
-                  className={`cursor-text font-serif text-3xl leading-tight tracking-tight sm:text-4xl ${
+                  className={`cursor-text pr-10 font-serif text-3xl leading-tight tracking-tight sm:text-4xl ${
                     note.title ? "text-text" : "text-text-3/50"
                   }`}
                   title="Clic para editar el título"
@@ -724,9 +862,18 @@ export default function NoteEditor({
 
           {devMode && (
             <>
-              <section className="flex min-h-[42vh] flex-col overflow-hidden rounded-2xl border border-[#2b2926] bg-[#1c1b19] text-[#f5f5f4] shadow-[0_18px_50px_rgba(28,25,23,0.14)] xl:min-h-0 xl:h-full">
+              <section
+                style={{ order: panelOrderValue("code") }}
+                onDragOver={handlePanelDragOver("code")}
+                onDragLeave={handlePanelDragLeave("code")}
+                onDrop={() => handlePanelDrop("code")}
+                className={`flex min-h-[42vh] flex-col overflow-hidden rounded-2xl border border-[#2b2926] bg-[#1c1b19] text-[#f5f5f4] shadow-[0_18px_50px_rgba(28,25,23,0.14)] xl:min-h-0 xl:h-full ${
+                  dragOverPanel === "code" ? "ring-2 ring-brand/60" : ""
+                }`}
+              >
                 <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
                   <div className="flex items-center gap-2">
+                    {renderGrip("code", true)}
                     <span className="size-2 rounded-full bg-gold-border" />
                     <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/80">
                       Code
@@ -762,9 +909,18 @@ export default function NoteEditor({
                 </div>
               </section>
 
-              <section className="flex min-h-[32vh] flex-col overflow-hidden rounded-2xl border border-[#2b2926] bg-[#141311] text-[#f5f5f4] shadow-[0_18px_50px_rgba(28,25,23,0.14)] xl:min-h-0 xl:h-full">
+              <section
+                style={{ order: panelOrderValue("console") }}
+                onDragOver={handlePanelDragOver("console")}
+                onDragLeave={handlePanelDragLeave("console")}
+                onDrop={() => handlePanelDrop("console")}
+                className={`flex min-h-[32vh] flex-col overflow-hidden rounded-2xl border border-[#2b2926] bg-[#141311] text-[#f5f5f4] shadow-[0_18px_50px_rgba(28,25,23,0.14)] xl:min-h-0 xl:h-full ${
+                  dragOverPanel === "console" ? "ring-2 ring-brand/60" : ""
+                }`}
+              >
                 <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
                   <div className="flex items-center gap-2">
+                    {renderGrip("console", true)}
                     <span className="size-2 rounded-full bg-[#9fe870]" />
                     <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/80">
                       Consola

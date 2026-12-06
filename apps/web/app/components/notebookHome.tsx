@@ -251,7 +251,7 @@ export default function NotebookHome({
                   {pinned.length}
                 </span>
               </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="mt-4 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {pinned.map((note) => (
                   <NoteCard
                     key={note.id}
@@ -285,7 +285,7 @@ export default function NotebookHome({
                 Todas las notas están fijadas.
               </p>
             ) : (
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="mt-4 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {rest.map((note) => (
                   <NoteCard
                     key={note.id}
@@ -315,47 +315,82 @@ function NoteCard({
   onOpen: () => void;
   onTogglePin: () => void;
 }) {
-  const tags = getNoteTags(note).slice(0, 3);
+  const tags = getNoteTags(note).slice(0, 2);
   const preview = stripHtml(note.content);
+  const initial = (note.title.trim().charAt(0) || "N").toUpperCase();
 
   return (
-    <div
-      className="group relative flex min-h-[150px] flex-col rounded-2xl border border-border p-4 text-left transition hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[0_12px_30px_rgba(28,25,23,0.06)]"
-      style={{ background: `linear-gradient(180deg, ${color}12, #ffffff 62%)` }}
-    >
-      <button type="button" onClick={onOpen} className="flex-1 text-left">
-        <p className="pr-8 text-sm font-semibold text-text">
-          {note.title || "Sin título"}
-        </p>
-        <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-text-3">
-          {preview || "Nota vacía"}
-        </p>
-      </button>
-
-      <div className="mt-3 flex items-end justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap gap-1">
-          {tags.map((tag) => (
-            <span
-              key={tag.label}
-              className="rounded-full px-1.5 py-px text-[10px] font-medium"
-              style={{ backgroundColor: `${tag.color}1a`, color: tag.color }}
-            >
-              #{tag.label}
+    <div className="group relative flex min-h-[132px] overflow-hidden rounded-xl border border-border bg-surface transition hover:border-border-strong hover:shadow-[0_10px_28px_rgba(28,25,23,0.07)]">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex h-full w-full flex-col p-3.5 text-left"
+      >
+        <span className="flex items-start gap-3">
+          <span
+            className="grid size-9 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
+            style={{
+              backgroundColor: `${color}1a`,
+              color,
+            }}
+          >
+            {initial}
+          </span>
+          <span className="min-w-0 flex-1 pr-7">
+            <span className="block truncate text-[13px] font-semibold text-text">
+              {note.title || "Sin título"}
             </span>
-          ))}
-        </div>
-        <span className="shrink-0 text-[10px] text-text-3">
-          {formatDate(note.updatedAt)}
+            <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-text-3">
+              {preview || "Nota vacía"}
+            </span>
+          </span>
         </span>
-      </div>
+
+        <span className="mt-auto flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
+          <span className="flex min-w-0 flex-wrap gap-1">
+            {tags.length === 0 ? (
+              <span className="text-[10px] text-text-3/70">Sin etiquetas</span>
+            ) : (
+              tags.map((tag) => (
+                <span
+                  key={tag.label}
+                  className="rounded-full px-1.5 py-px text-[10px] font-medium"
+                  style={{
+                    backgroundColor: `${tag.color}1a`,
+                    color: tag.color,
+                  }}
+                >
+                  #{tag.label}
+                </span>
+              ))
+            )}
+          </span>
+          <span className="flex shrink-0 items-center gap-1 text-[10px] text-text-3">
+            {formatDate(note.updatedAt)}
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="size-3 transition group-hover:translate-x-0.5 group-hover:text-text-2"
+            >
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </span>
+        </span>
+      </button>
 
       <button
         type="button"
         onClick={onTogglePin}
         aria-label={note.pinned ? "Desfijar nota" : "Fijar nota"}
         title={note.pinned ? "Desfijar" : "Fijar"}
-        className={`absolute right-3 top-3 grid size-7 place-items-center rounded-lg border border-border bg-surface/80 backdrop-blur transition hover:bg-surface ${
-          note.pinned ? "text-blue-ink" : "text-text-3 opacity-0 group-hover:opacity-100"
+        className={`absolute right-2.5 top-2.5 grid size-6 place-items-center rounded-md transition hover:bg-surface-2 ${
+          note.pinned
+            ? "text-blue-ink"
+            : "text-text-3 opacity-0 group-hover:opacity-100"
         }`}
       >
         <svg

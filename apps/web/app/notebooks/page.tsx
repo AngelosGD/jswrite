@@ -10,6 +10,7 @@ import {
   updateNotebook,
   Note,
   NoteComment,
+  DevPanelId,
   Tag,
   getNoteTags,
   useQuickNotes,
@@ -101,6 +102,9 @@ export default function NotebooksPage() {
 
   const quickNotes = useQuickNotes();
   const [showQuickNotes, setShowQuickNotes] = useState(false);
+  const [showHomeActions, setShowHomeActions] = useState(true);
+  const [showStacksSection, setShowStacksSection] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
 
   // ? todas las etiquetas existentes (notebooks + rápidas), sin duplicados
   const allTags = useMemo(() => {
@@ -232,6 +236,22 @@ export default function NotebooksPage() {
     );
   }
 
+  function handleChangeQuickNotePanelOrder(
+    noteId: string,
+    devPanelOrder: DevPanelId[],
+  ) {
+    saveQuickNotes(
+      quickNotes.map((n) =>
+        n.id === noteId
+          ? { ...n, devPanelOrder, updatedAt: new Date().toISOString() }
+          : n,
+      ),
+    );
+    setSelectedQuickNote((prev) =>
+      prev && prev.id === noteId ? { ...prev, devPanelOrder } : prev,
+    );
+  }
+
   function handleChangeQuickNoteComments(
     noteId: string,
     comments: NoteComment[],
@@ -251,6 +271,7 @@ export default function NotebooksPage() {
   function handleDeleteQuickNoteAndClose(noteId: string) {
     saveQuickNotes(deleteQuickNote(quickNotes, noteId));
     setSelectedQuickNote(null);
+    setFocusMode(false);
   }
 
   function handleMoveQuickNoteToNotebook(noteId: string, notebookId: string) {
@@ -409,7 +430,10 @@ export default function NotebooksPage() {
   // todo: funcion para eliminar la nota
   const handleDeleteNote = (notebookId: string, noteId: string) => {
     saveNotebooks(deleteNote(notebooks, notebookId, noteId));
-    if (selectedNote?.noteId === noteId) setSelectedNote(null);
+    if (selectedNote?.noteId === noteId) {
+      setSelectedNote(null);
+      setFocusMode(false);
+    }
   };
 
   function handleChangeTitle(noteId: string, title: string) {
@@ -447,6 +471,15 @@ export default function NotebooksPage() {
     );
   }
 
+  function handleChangePanelOrder(noteId: string, devPanelOrder: DevPanelId[]) {
+    if (!selectedNote) return;
+    saveNotebooks(
+      updaetNote(notebooks, selectedNote.notebookId, noteId, {
+        devPanelOrder,
+      }),
+    );
+  }
+
   function handleChangeComments(noteId: string, comments: NoteComment[]) {
     if (!selectedNote) return;
     saveNotebooks(
@@ -467,7 +500,8 @@ export default function NotebooksPage() {
 
   return (
     <div className="flex h-screen bg-bg">
-      <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-surface/70 p-4 backdrop-blur-xl">
+      {!focusMode && (
+        <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-surface/70 p-4 backdrop-blur-xl">
         {openNotebookId ? (
           (() => {
             const openNb = notebooks.find((n) => n.id === openNotebookId);
@@ -904,105 +938,153 @@ export default function NotebooksPage() {
             </div>
 
             <div className="mt-5">
-              <p className="px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-text-3">
+              <button
+                type="button"
+                onClick={() => setShowHomeActions((v) => !v)}
+                aria-expanded={showHomeActions}
+                className="flex w-full items-center gap-2 px-1 py-1 text-left text-[10px] font-semibold uppercase tracking-[0.16em] text-text-3 transition hover:text-text-2"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={`size-3 transition-transform duration-200 ${
+                    showHomeActions ? "" : "-rotate-90"
+                  }`}
+                >
+                  <path d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                </svg>
                 Home
-              </p>
-              <div className="mt-1.5 flex flex-col gap-0.5">
-                <button
-                  type="button"
-                  onClick={() => setShowNotebookModal(true)}
-                  className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-text-2 transition hover:bg-surface-2 hover:text-text"
-                >
-                  <span className="grid size-6 place-items-center rounded-lg bg-blue-bg text-blue-ink">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      className="size-3.5"
-                    >
-                      <path d="M12 5v14M5 12h14" />
-                    </svg>
-                  </span>
-                  Nuevo notebook
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowQuickNoteModal(true)}
-                  className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-text-2 transition hover:bg-surface-2 hover:text-text"
-                >
-                  <span className="grid size-6 place-items-center rounded-lg bg-gold-bg text-gold-ink">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="size-3.5"
-                    >
-                      <path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5Z" />
-                    </svg>
-                  </span>
-                  Nota rápida
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowTemplateModal(true)}
-                  className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-text-2 transition hover:bg-surface-2 hover:text-text"
-                >
-                  <span className="grid size-6 place-items-center rounded-lg bg-purple-bg text-purple-ink">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="size-3.5"
-                    >
-                      <rect x="3" y="3" width="18" height="18" rx="2" />
-                      <path d="M3 9h18M9 21V9" />
-                    </svg>
-                  </span>
-                  Plantillas
-                </button>
-                <button
-                  type="button"
-                  disabled
-                  title="Canvas llegará pronto"
-                  className="flex cursor-not-allowed items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-text-3 opacity-60"
-                >
-                  <span className="grid size-6 place-items-center rounded-lg bg-rose-bg text-rose-ink">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="size-3.5"
-                    >
-                      <path d="M12 19l7-7a4.2 4.2 0 0 0-6-6l-7 7v6h6Z" />
-                      <path d="m15 5 4 4" />
-                    </svg>
-                  </span>
-                  Canvas
-                </button>
-              </div>
+                <span className="ml-auto text-[10px] font-medium normal-case tracking-normal text-text-3/70">
+                  4
+                </span>
+              </button>
+
+              {showHomeActions && (
+                <div className="mt-1.5 grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowNotebookModal(true)}
+                    title="Nuevo notebook"
+                    className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-text-2 transition hover:bg-surface-2 hover:text-text"
+                  >
+                    <span className="grid size-5 shrink-0 place-items-center rounded-md bg-blue-bg text-blue-ink">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        className="size-3"
+                      >
+                        <path d="M12 5v14M5 12h14" />
+                      </svg>
+                    </span>
+                    Nuevo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickNoteModal(true)}
+                    title="Nota rápida"
+                    className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-text-2 transition hover:bg-surface-2 hover:text-text"
+                  >
+                    <span className="grid size-5 shrink-0 place-items-center rounded-md bg-gold-bg text-gold-ink">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="size-3"
+                      >
+                        <path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5Z" />
+                      </svg>
+                    </span>
+                    Rápida
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowTemplateModal(true)}
+                    title="Plantillas"
+                    className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-text-2 transition hover:bg-surface-2 hover:text-text"
+                  >
+                    <span className="grid size-5 shrink-0 place-items-center rounded-md bg-purple-bg text-purple-ink">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="size-3"
+                      >
+                        <rect x="3" y="3" width="18" height="18" rx="2" />
+                        <path d="M3 9h18M9 21V9" />
+                      </svg>
+                    </span>
+                    Plantillas
+                  </button>
+                  <button
+                    type="button"
+                    disabled
+                    title="Canvas llegará pronto"
+                    className="flex min-w-0 cursor-not-allowed items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-text-3 opacity-60"
+                  >
+                    <span className="grid size-5 shrink-0 place-items-center rounded-md bg-rose-bg text-rose-ink">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="size-3"
+                      >
+                        <path d="M12 19l7-7a4.2 4.2 0 0 0-6-6l-7 7v6h6Z" />
+                        <path d="m15 5 4 4" />
+                      </svg>
+                    </span>
+                    Canvas
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div className="mt-6 flex items-center justify-between px-1">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-text-3">
+            <div className="mt-6 flex items-center gap-1 px-1">
+              <button
+                type="button"
+                onClick={() => setShowStacksSection((v) => !v)}
+                aria-expanded={showStacksSection}
+                className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left text-[10px] font-semibold uppercase tracking-[0.16em] text-text-3 transition hover:text-text-2"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={`size-3 transition-transform duration-200 ${
+                    showStacksSection ? "" : "-rotate-90"
+                  }`}
+                >
+                  <path d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                </svg>
                 Stacks
-              </p>
+                <span className="ml-auto text-[10px] font-medium normal-case tracking-normal text-text-3/70">
+                  {notebooks.length}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowSearch(true)}
                 aria-label="Buscar notas"
                 title="Buscar notas (/)"
-                className="grid size-6 place-items-center rounded-lg text-text-3 transition hover:bg-surface-2 hover:text-text"
+                className="grid size-6 shrink-0 place-items-center rounded-lg text-text-3 transition hover:bg-surface-2 hover:text-text"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -1017,7 +1099,9 @@ export default function NotebooksPage() {
               </button>
             </div>
 
-            <div className="relative mt-1.5">
+            {showStacksSection && (
+              <>
+                <div className="relative mt-1.5">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 fill="none"
@@ -1075,9 +1159,13 @@ export default function NotebooksPage() {
                 })}
               </div>
             )}
+              </>
+            )}
 
             <nav className="mt-4 flex flex-1 flex-col gap-1 overflow-y-auto pr-1">
-              {filterNotebooks.length === 0 && (
+              {showStacksSection && (
+                <>
+                  {filterNotebooks.length === 0 && (
                 <p className="px-2 py-2 text-sm text-text-3">
                   {notebooks.length === 0
                     ? "Sin notebooks aún"
@@ -1323,6 +1411,8 @@ export default function NotebooksPage() {
                   </div>
                 );
               })}
+                </>
+              )}
               <div className="mt-4 border-t border-border pt-3">
                 <button
                   type="button"
@@ -1450,7 +1540,8 @@ export default function NotebooksPage() {
             <SidebarFooter onOpenSearch={() => setShowSearch(true)} />
           </>
         )}
-      </aside>
+        </aside>
+      )}
 
       <main className="flex-1 overflow-y-auto bg-bg">
         {selectedQuickNote ? (
@@ -1472,10 +1563,18 @@ export default function NotebooksPage() {
             onChangeCode={(code) =>
               handleChangeQuickNoteCode(selectedQuickNote.id, code)
             }
+            onChangePanelOrder={(order) =>
+              handleChangeQuickNotePanelOrder(selectedQuickNote.id, order)
+            }
             onChangeComments={(comments) =>
               handleChangeQuickNoteComments(selectedQuickNote.id, comments)
             }
-            onClose={() => setSelectedQuickNote(null)}
+            focusMode={focusMode}
+            onToggleFocusMode={() => setFocusMode((v) => !v)}
+            onClose={() => {
+              setSelectedQuickNote(null);
+              setFocusMode(false);
+            }}
             onDelete={() => handleDeleteQuickNoteAndClose(selectedQuickNote.id)}
           />
         ) : selectedNote ? (
@@ -1496,10 +1595,18 @@ export default function NotebooksPage() {
                   handleChangeDevMode(note.id, devMode)
                 }
                 onChangeCode={(code) => handleChangeCode(note.id, code)}
+                onChangePanelOrder={(order) =>
+                  handleChangePanelOrder(note.id, order)
+                }
                 onChangeComments={(comments) =>
                   handleChangeComments(note.id, comments)
                 }
-                onClose={() => setSelectedNote(null)}
+                focusMode={focusMode}
+                onToggleFocusMode={() => setFocusMode((v) => !v)}
+                onClose={() => {
+                  setSelectedNote(null);
+                  setFocusMode(false);
+                }}
               />
             );
           })()

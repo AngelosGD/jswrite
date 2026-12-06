@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import StackCard from "./stackCard";
 import { getNoteTags, type Notebook, type Note } from "@/lib/notebooks";
 
@@ -26,6 +27,9 @@ export default function DashboardHome({
   onTogglePin: (notebookId: string) => void;
   onToggleStar: (notebookId: string) => void;
 }) {
+  const [showStacks, setShowStacks] = useState(true);
+  const [showPinned, setShowPinned] = useState(true);
+
   const sorted = [...notebooks].sort(
     (a, b) =>
       Number(b.pinned) - Number(a.pinned) ||
@@ -158,13 +162,13 @@ export default function DashboardHome({
         </div>
       </header>
 
-      <section className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <button
           type="button"
           onClick={scrollToPinned}
-          className="group flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 text-left transition hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[0_12px_30px_rgba(28,25,23,0.06)]"
+          className="group flex items-center gap-2.5 rounded-xl border border-border bg-surface p-3 text-left transition hover:border-border-strong hover:shadow-[0_10px_24px_rgba(28,25,23,0.06)]"
         >
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-bg text-blue-ink">
+          <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-blue-bg text-blue-ink">
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -172,16 +176,16 @@ export default function DashboardHome({
               strokeWidth="1.6"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="size-5"
+              className="size-4"
             >
               <path d="m12 3 2.7 5.6 6.2.9-4.5 4.4 1.1 6.1-5.5-2.9-5.5 2.9 1.1-6.1L3.1 9.5l6.2-.9L12 3Z" />
             </svg>
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold text-text">
+            <span className="block truncate text-[13px] font-semibold text-text">
               Notas importantes
             </span>
-            <span className="text-xs text-text-3">
+            <span className="text-[11px] text-text-3">
               {pinned.length === 0
                 ? "Fija una nota"
                 : `${pinned.length} fijada${pinned.length === 1 ? "" : "s"}`}
@@ -192,9 +196,9 @@ export default function DashboardHome({
         <button
           type="button"
           onClick={onOpenTemplates}
-          className="group flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 text-left transition hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[0_12px_30px_rgba(28,25,23,0.06)]"
+          className="group flex items-center gap-2.5 rounded-xl border border-border bg-surface p-3 text-left transition hover:border-border-strong hover:shadow-[0_10px_24px_rgba(28,25,23,0.06)]"
         >
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold-bg text-gold-ink">
+          <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-gold-bg text-gold-ink">
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -202,26 +206,26 @@ export default function DashboardHome({
               strokeWidth="1.6"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="size-5"
+              className="size-4"
             >
               <path d="M9 11l3 3L22 4" />
               <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
             </svg>
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold text-text">
+            <span className="block truncate text-[13px] font-semibold text-text">
               Crear un To-Do
             </span>
-            <span className="text-xs text-text-3">Desde una plantilla</span>
+            <span className="text-[11px] text-text-3">Desde una plantilla</span>
           </span>
         </button>
 
         <button
           type="button"
           onClick={scrollToStacks}
-          className="group flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 text-left transition hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[0_12px_30px_rgba(28,25,23,0.06)]"
+          className="group flex items-center gap-2.5 rounded-xl border border-border bg-surface p-3 text-left transition hover:border-border-strong hover:shadow-[0_10px_24px_rgba(28,25,23,0.06)]"
         >
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-purple-bg text-purple-ink">
+          <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-purple-bg text-purple-ink">
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -229,24 +233,24 @@ export default function DashboardHome({
               strokeWidth="1.6"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="size-5"
+              className="size-4"
             >
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
               <path d="M14 2v6h6M8 13h8M8 17h5" />
             </svg>
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold text-text">
+            <span className="block truncate text-[13px] font-semibold text-text">
               Documentos
             </span>
-            <span className="text-xs text-text-3">
+            <span className="text-[11px] text-text-3">
               {notebooks.length} stack{notebooks.length === 1 ? "" : "s"}
             </span>
           </span>
         </button>
 
-        <div className="flex items-center gap-3 rounded-2xl border border-dashed border-border bg-surface-2/40 p-4 opacity-70">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-rose-bg text-rose-ink">
+        <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-border bg-surface-2/40 p-3 opacity-70">
+          <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-rose-bg text-rose-ink">
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -254,7 +258,7 @@ export default function DashboardHome({
               strokeWidth="1.6"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="size-5"
+              className="size-4"
             >
               <rect x="3" y="3" width="18" height="18" rx="2" />
               <circle cx="8.5" cy="8.5" r="1.5" />
@@ -262,35 +266,58 @@ export default function DashboardHome({
             </svg>
           </span>
           <span className="min-w-0">
-            <span className="flex items-center gap-2 text-sm font-semibold text-text-2">
+            <span className="flex items-center gap-2 text-[13px] font-semibold text-text-2">
               Fotos
               <span className="rounded-full border border-border px-1.5 py-px text-[10px] font-medium text-text-3">
                 Pronto
               </span>
             </span>
-            <span className="text-xs text-text-3">Adjuntos visuales</span>
+            <span className="text-[11px] text-text-3">Adjuntos visuales</span>
           </span>
         </div>
       </section>
 
-      <section id="stacks" className="mt-12 scroll-mt-8">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <h2 className="text-sm font-semibold text-text">Stacks</h2>
-            <p className="mt-1 text-xs text-text-3">
-              Tus cuadernos, ordenados como quieras
-            </p>
-          </div>
+      <section id="stacks" className="mt-10 scroll-mt-8">
+        <div className="flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => setShowStacks((v) => !v)}
+            aria-expanded={showStacks}
+            className="flex min-w-0 items-center gap-2 text-left"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={`size-3.5 shrink-0 text-text-3 transition-transform duration-200 ${
+                showStacks ? "" : "-rotate-90"
+              }`}
+            >
+              <path d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+            </svg>
+            <span>
+              <span className="block text-sm font-semibold text-text">
+                Stacks
+              </span>
+              <span className="mt-0.5 block text-xs text-text-3">
+                Tus cuadernos, ordenados como quieras
+              </span>
+            </span>
+          </button>
           <button
             type="button"
             onClick={onNewNotebook}
-            className="text-xs font-medium text-text-3 transition hover:text-text"
+            className="shrink-0 text-xs font-medium text-text-3 transition hover:text-text"
           >
             + Crear stack
           </button>
         </div>
 
-        {notebooks.length === 0 ? (
+        {showStacks &&
+          (notebooks.length === 0 ? (
           <button
             type="button"
             onClick={onNewNotebook}
@@ -303,7 +330,7 @@ export default function DashboardHome({
                 stroke="currentColor"
                 strokeWidth="1.6"
                 strokeLinecap="round"
-                className="size-5"
+                className="size-4"
               >
                 <path d="M12 5v14M5 12h14" />
               </svg>
@@ -329,23 +356,45 @@ export default function DashboardHome({
               />
             ))}
           </div>
-        )}
+          ))}
       </section>
 
-      <section id="pinned-notes" className="mt-12 scroll-mt-8">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <h2 className="text-sm font-semibold text-text">Notas importantes</h2>
-            <p className="mt-1 text-xs text-text-3">
-              Lo que fijaste para tenerlo siempre a mano
-            </p>
-          </div>
+      <section id="pinned-notes" className="mt-10 scroll-mt-8">
+        <div className="flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => setShowPinned((v) => !v)}
+            aria-expanded={showPinned}
+            className="flex min-w-0 items-center gap-2 text-left"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={`size-3.5 shrink-0 text-text-3 transition-transform duration-200 ${
+                showPinned ? "" : "-rotate-90"
+              }`}
+            >
+              <path d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+            </svg>
+            <span>
+              <span className="block text-sm font-semibold text-text">
+                Notas importantes
+              </span>
+              <span className="mt-0.5 block text-xs text-text-3">
+                Lo que fijaste para tenerlo siempre a mano
+              </span>
+            </span>
+          </button>
           <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-text-3">
             {pinned.length}
           </span>
         </div>
 
-        {pinned.length === 0 ? (
+        {showPinned && (pinned.length === 0 ? (
           <p className="mt-5 rounded-2xl border border-dashed border-border bg-surface-2/40 px-4 py-6 text-sm text-text-3">
             Aún no hay notas fijadas. Usa el pin de cualquier nota para verla
             aquí.
@@ -361,7 +410,7 @@ export default function DashboardHome({
               />
             ))}
           </div>
-        )}
+        ))}
       </section>
     </div>
   );

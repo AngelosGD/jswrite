@@ -11,6 +11,7 @@ type CanvasNodeCardProps = {
   isConnectTarget: boolean;
   zoom: number;
   connecting: boolean;
+  autoEdit: boolean;
   onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
   onStartConnection: (side: CanvasSide) => void;
   onUpdateNode: (patch: Partial<CanvasNode>) => void;
@@ -80,6 +81,7 @@ export default function CanvasNodeCard({
   isConnectTarget,
   zoom,
   connecting,
+  autoEdit,
   onPointerDown,
   onStartConnection,
   onUpdateNode,
@@ -88,7 +90,9 @@ export default function CanvasNodeCard({
   const accent = node.color ?? "#3b5bdb";
   const [listEditing, setListEditing] = useState(false);
   const [noteEditing, setNoteEditing] = useState(false);
-  const [textEditing, setTextEditing] = useState(false);
+  const [textEditing, setTextEditing] = useState(
+    autoEdit && node.type === "text",
+  );
   const [linkEditing, setLinkEditing] = useState(false);
   const [urlOpen, setUrlOpen] = useState(false);
   const [urlValue, setUrlValue] = useState("");
@@ -100,6 +104,7 @@ export default function CanvasNodeCard({
   const width = resize?.width ?? node.width;
   const imageHeight = resize?.height ?? node.height ?? 180;
   const isImage = node.type === "image" || node.type === "moodboard";
+
 
   useEffect(() => {
     const element = rootRef.current;
@@ -329,6 +334,10 @@ export default function CanvasNodeCard({
             event.target.value = "";
           }}
         />
+      )}
+
+      {selected && node.type === "text" && !textEditing && !connecting && (
+        <TextToolbar node={node} onUpdateNode={onUpdateNode} />
       )}
 
       <ConnectionHandle side="left" selected={selected} onStart={onStartConnection} />
@@ -618,14 +627,17 @@ function TextBody({
   onEditingChange: (editing: boolean) => void;
   onUpdateNode: (patch: Partial<CanvasNode>) => void;
 }) {
+  const textStyle: React.CSSProperties = {
+    color: node.color ?? "#1c1917",
+    fontSize: node.fontSize ?? 16,
+    fontFamily: node.fontFamily ?? "var(--font-sans)",
+  };
+
   if (!editing) {
     return (
       <div
-        className="min-h-10 whitespace-pre-wrap p-2 leading-relaxed"
-        style={{
-          color: node.color ?? "#1c1917",
-          fontSize: node.fontSize ?? 16,
-        }}
+        className="min-h-10 max-w-full whitespace-pre-wrap p-2 leading-relaxed"
+        style={textStyle}
       >
         {node.content || "Doble clic para editar"}
       </div>
@@ -633,30 +645,26 @@ function TextBody({
   }
 
   return (
-    <div
-      className="rounded-xl border border-border bg-surface p-2 shadow-sm"
+    <textarea
+      autoFocus
+      value={node.content ?? ""}
+      onChange={(event) => onUpdateNode({ content: event.target.value })}
       onPointerDown={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
-    >
-      <textarea
-        autoFocus
-        value={node.content ?? ""}
-        onChange={(event) => onUpdateNode({ content: event.target.value })}
-        rows={3}
-        placeholder="Escribe algo..."
-        className="w-full resize-none bg-transparent text-sm leading-relaxed text-text outline-none"
-        style={{ fontSize: node.fontSize ?? 16 }}
-      />
-      <div className="mt-1 flex justify-end">
-        <button
-          type="button"
-          onClick={() => onEditingChange(false)}
-          className="rounded-md bg-surface-2 px-2 py-1 text-[10px] font-medium text-text-2 hover:text-text"
-        >
-          Listo
-        </button>
-      </div>
-    </div>
+      onBlur={() => onEditingChange(false)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onEditingChange(false);
+      }}
+      rows={1}
+      placeholder="Escribe algo..."
+      className="block min-h-10 w-full resize-none overflow-hidden bg-transparent p-2 leading-relaxed caret-black outline-none placeholder:text-text-3/50"
+      style={textStyle}
+      onInput={(event) => {
+        const element = event.currentTarget;
+        element.style.height = "auto";
+        element.style.height = `${element.scrollHeight}px`;
+      }}
+    />
   );
 }
 
@@ -1028,6 +1036,91 @@ function LinkBody({
   );
 }
 
+const TEXT_COLORS = [
+  "#1c1917",
+  "#3b5bdb",
+  "#b83280",
+  "#266b41",
+  "#a24a14",
+  "#6b47c2",
+];
+
+const TEXT_FONTS = [
+  { label: "Aa", value: "var(--font-sans)", className: "font-sans" },
+  { label: "Aa", value: "var(--font-serif)", className: "font-serif" },
+  { label: "Aa", value: "var(--font-mono)", className: "font-mono" },
+];
+
+function TextToolbar({
+  node,
+  onUpdateNode,
+}: {
+  node: CanvasNode;
+  onUpdateNode: (patch: Partial<CanvasNode>) => void;
+}) {
+  const size = node.fontSize ?? 16;
+
+  return (
+    <div
+      className="absolute -top-11 left-0 z-50 flex items-center gap-1 rounded-xl border border-border bg-surface px-1.5 py-1 shadow-[0_10px_28px_rgba(28,25,23,0.16)]"
+      onPointerDown={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+    >
+      <button
+        type="button"
+        onClick={() => onUpdateNode({ fontSize: Math.max(10, size - 2) })}
+        title="Reducir texto"
+        className="grid size-6 place-items-center rounded-md text-[11px] font-semibold text-text-2 hover:bg-surface-2 hover:text-text"
+      >
+        A−
+      </button>
+      <button
+        type="button"
+        onClick={() => onUpdateNode({ fontSize: Math.min(72, size + 2) })}
+        title="Aumentar texto"
+        className="grid size-6 place-items-center rounded-md text-[11px] font-semibold text-text-2 hover:bg-surface-2 hover:text-text"
+      >
+        A+
+      </button>
+
+      <span className="mx-0.5 h-4 w-px bg-border" />
+
+      {TEXT_FONTS.map((font) => (
+        <button
+          key={font.value}
+          type="button"
+          onClick={() => onUpdateNode({ fontFamily: font.value })}
+          title={font.value.split(",")[0]}
+          className={`grid size-6 place-items-center rounded-md text-[11px] text-text-2 hover:bg-surface-2 hover:text-text ${font.className} ${
+            (node.fontFamily ?? "var(--font-sans)") === font.value
+              ? "bg-surface-2 text-text"
+              : ""
+          }`}
+        >
+          {font.label}
+        </button>
+      ))}
+
+      <span className="mx-0.5 h-4 w-px bg-border" />
+
+      {TEXT_COLORS.map((color) => (
+        <button
+          key={color}
+          type="button"
+          onClick={() => onUpdateNode({ color })}
+          aria-label={`Color ${color}`}
+          className={`size-4 rounded-full border-2 transition hover:scale-110 ${
+            (node.color ?? "#1c1917") === color
+              ? "border-text"
+              : "border-transparent"
+          }`}
+          style={{ backgroundColor: color }}
+        />
+      ))}
+    </div>
+  );
+}
+
 const HANDLE_POSITIONS: Record<CanvasSide, string> = {
   left: "top-1/2 -left-2.5 -translate-y-1/2",
   right: "top-1/2 -right-2.5 -translate-y-1/2",
@@ -1062,17 +1155,17 @@ function ConnectionHandle({
         event.preventDefault();
         onStart(side);
       }}
-      className={`absolute ${HANDLE_POSITIONS[side]} grid size-5 place-items-center rounded-full border-2 border-surface bg-brand text-white shadow-[0_2px_8px_rgba(28,25,23,0.22)] transition hover:scale-110 ${
-        selected ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+      className={`absolute ${HANDLE_POSITIONS[side]} grid size-4 place-items-center rounded-full border border-brand/40 bg-surface/95 text-brand/60 shadow-[0_1px_4px_rgba(28,25,23,0.12)] transition hover:scale-110 hover:border-brand hover:bg-brand/10 hover:text-brand ${
+        selected ? "opacity-80" : "opacity-0 group-hover:opacity-80"
       }`}
     >
       <svg
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2.5"
+        strokeWidth="2"
         strokeLinecap="round"
-        className="size-3"
+        className="size-2.5"
       >
         <path d="M12 5v14M5 12h14" />
       </svg>

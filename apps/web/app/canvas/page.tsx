@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   canvasNodeHeight,
   createCanvasEdge,
@@ -84,6 +84,7 @@ export default function CanvasPage() {
   } | null>(null);
   const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
   const [showNotePicker, setShowNotePicker] = useState(false);
+  const [autoEditTextId, setAutoEditTextId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState(false);
   const [pendingDrop, setPendingDrop] = useState<{
     x: number;
@@ -125,14 +126,6 @@ export default function CanvasPage() {
     dataRef.current = next;
     setData(next);
   }, []);
-
-  const selectedNode = useMemo(
-    () =>
-      selectedIds.length === 1
-        ? data.nodes.find((node) => node.id === selectedIds[0])
-        : undefined,
-    [data.nodes, selectedIds],
-  );
 
   const getCanvasRect = () => canvasRef.current?.getBoundingClientRect();
 
@@ -458,6 +451,7 @@ export default function CanvasPage() {
         nodes: [...current.nodes, node],
       }));
       setSelectedIds([node.id]);
+      setAutoEditTextId(node.id);
       setTool("select");
       return;
     }
@@ -703,11 +697,6 @@ export default function CanvasPage() {
     }, 300);
   };
 
-  const updateSelected = (patch: Partial<CanvasNode>) => {
-    if (!selectedNode) return;
-    updateNode(selectedNode.id, patch);
-  };
-
   const setBackground = (background: CanvasBackground) => {
     commit((current) => ({
       ...current,
@@ -848,10 +837,6 @@ export default function CanvasPage() {
         <CanvasSidebar
           background={data.settings.background}
           onBackgroundChange={setBackground}
-          selectedNode={selectedNode}
-          selectedCount={selectedIds.length}
-          onUpdateSelected={updateSelected}
-          onDeleteSelection={deleteSelection}
           onAddTemplate={openTemplate}
           onImportNote={() => setShowNotePicker(true)}
         />
@@ -1007,6 +992,7 @@ export default function CanvasPage() {
                 }
                 zoom={viewport.zoom}
                 connecting={Boolean(connectingFrom)}
+                autoEdit={autoEditTextId === node.id}
                 onPointerDown={(event) => handleNodePointerDown(event, node)}
                 onStartConnection={(side) =>
                   startConnection(node.id, side)
@@ -1053,7 +1039,7 @@ export default function CanvasPage() {
             ref={trashRef}
             aria-hidden
             title="Arrastra una tarjeta aquí para eliminarla"
-            className={`pointer-events-none absolute bottom-28 right-6 z-40 grid size-14 place-items-center rounded-2xl border shadow-[0_12px_30px_rgba(28,25,23,0.12)] backdrop-blur transition-all duration-200 ${
+            className={`pointer-events-none absolute bottom-5 right-5 z-40 grid size-12 place-items-center rounded-2xl border shadow-[0_12px_30px_rgba(28,25,23,0.12)] backdrop-blur transition-all duration-200 ${
               draggingNodeIds.length > 0
                 ? "translate-y-0 scale-100 opacity-100"
                 : "translate-y-2 scale-90 opacity-35"

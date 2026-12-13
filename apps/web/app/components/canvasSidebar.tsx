@@ -1,19 +1,6 @@
 "use client";
 
-import type {
-  CanvasBackground,
-  CanvasNode,
-  CanvasNodeType,
-} from "@/lib/canvas";
-
-const COLORS = [
-  "#1c1917",
-  "#3b5bdb",
-  "#b83280",
-  "#266b41",
-  "#a24a14",
-  "#6b47c2",
-];
+import type { CanvasBackground, CanvasNodeType } from "@/lib/canvas";
 
 const TEMPLATES: {
   type: CanvasNodeType;
@@ -96,19 +83,11 @@ const TEMPLATES: {
 export default function CanvasSidebar({
   background,
   onBackgroundChange,
-  selectedNode,
-  selectedCount,
-  onUpdateSelected,
-  onDeleteSelection,
   onAddTemplate,
   onImportNote,
 }: {
   background: CanvasBackground;
   onBackgroundChange: (background: CanvasBackground) => void;
-  selectedNode?: CanvasNode;
-  selectedCount: number;
-  onUpdateSelected: (patch: Partial<CanvasNode>) => void;
-  onDeleteSelection: () => void;
   onAddTemplate: (type: CanvasNodeType) => void;
   onImportNote: () => void;
 }) {
@@ -222,86 +201,6 @@ export default function CanvasSidebar({
           </div>
         </section>
 
-        {selectedNode && selectedCount === 1 && (
-          <section className="mt-5 rounded-xl border border-border bg-surface p-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="truncate text-[11px] font-semibold text-text">
-                {selectedNode.title || "Sin título"}
-              </p>
-              <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-[9px] capitalize text-text-3">
-                {selectedNode.type}
-              </span>
-            </div>
-
-            <p className="mt-2.5 text-[9px] font-medium uppercase tracking-wide text-text-3">
-              Acento
-            </p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {COLORS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => onUpdateSelected({ color })}
-                  aria-label={`Color ${color}`}
-                  className={`size-4 rounded-full border-2 transition ${
-                    selectedNode.color === color
-                      ? "border-text"
-                      : "border-transparent hover:scale-110"
-                  }`}
-                  style={{ backgroundColor: color }}
-                />
-              ))}
-            </div>
-
-            {(selectedNode.type === "text" ||
-              selectedNode.type === "note") && (
-              <>
-                <p className="mt-2.5 text-[9px] font-medium uppercase tracking-wide text-text-3">
-                  Texto
-                </p>
-                <div className="mt-1.5 flex flex-wrap gap-1">
-                  {[12, 14, 16, 20, 24, 30].map((size) => (
-                    <button
-                      key={size}
-                      type="button"
-                      onClick={() => onUpdateSelected({ fontSize: size })}
-                      className={`rounded-md px-1.5 py-0.5 text-[9px] transition ${
-                        selectedNode.fontSize === size
-                          ? "bg-text text-white"
-                          : "bg-surface-2 text-text-3 hover:text-text"
-                      }`}
-                    >
-                      {size}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-
-            <button
-              type="button"
-              onClick={onDeleteSelection}
-              className="mt-2.5 flex w-full items-center justify-center gap-1 rounded-lg border border-error-ink/20 bg-error-bg px-2 py-1.5 text-[10px] font-medium text-error-ink transition hover:border-error-ink/40"
-            >
-              Eliminar tarjeta
-            </button>
-          </section>
-        )}
-
-        {selectedCount > 1 && (
-          <section className="mt-5 rounded-xl border border-border bg-surface p-2.5">
-            <p className="text-[11px] font-medium text-text">
-              {selectedCount} tarjetas seleccionadas
-            </p>
-            <button
-              type="button"
-              onClick={onDeleteSelection}
-              className="mt-2 flex w-full items-center justify-center rounded-lg border border-error-ink/20 bg-error-bg px-2 py-1.5 text-[10px] font-medium text-error-ink"
-            >
-              Eliminar selección
-            </button>
-          </section>
-        )}
       </div>
 
       <div className="border-t border-border px-3 py-2.5">

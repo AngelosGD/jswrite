@@ -35,6 +35,7 @@ export type CanvasNode = {
   comment?: string;
   color?: string;
   fontSize?: number;
+  fontFamily?: string;
   noteId?: string;
   notebookId?: string;
   createdAt: string;
@@ -150,8 +151,9 @@ export function createCanvasNode(
     items: type === "list" ? [""] : undefined,
     links: type === "link" ? [] : undefined,
     images: type === "moodboard" ? [] : undefined,
-    color: "#3b5bdb",
+    color: type === "text" ? "#1c1917" : "#3b5bdb",
     fontSize: type === "text" ? 16 : 12,
+    fontFamily: type === "text" ? "var(--font-sans)" : undefined,
     createdAt: now,
     updatedAt: now,
   };

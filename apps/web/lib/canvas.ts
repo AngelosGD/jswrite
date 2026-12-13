@@ -4,6 +4,8 @@ export type CanvasTool = "select" | "hand" | "pen" | "text";
 
 export type CanvasBackground = "plain" | "dots" | "grid";
 
+export type CanvasSide = "top" | "right" | "bottom" | "left";
+
 export type CanvasNodeType =
   | "note"
   | "list"
@@ -24,6 +26,7 @@ export type CanvasNode = {
   x: number;
   y: number;
   width: number;
+  height?: number;
   title: string;
   content?: string;
   items?: string[];
@@ -42,6 +45,8 @@ export type CanvasEdge = {
   id: string;
   from: string;
   to: string;
+  fromSide?: CanvasSide;
+  toSide?: CanvasSide;
   color: string;
 };
 
@@ -126,7 +131,9 @@ export function createCanvasNode(
     type,
     x,
     y,
-    width: type === "image" || type === "moodboard" ? 260 : 280,
+    width:
+      type === "image" ? 300 : type === "moodboard" ? 340 : 280,
+    height: type === "image" ? 180 : undefined,
     title:
       type === "note"
         ? "Nueva nota"
@@ -150,11 +157,18 @@ export function createCanvasNode(
   };
 }
 
-export function createCanvasEdge(from: string, to: string): CanvasEdge {
+export function createCanvasEdge(
+  from: string,
+  to: string,
+  fromSide: CanvasSide = "right",
+  toSide: CanvasSide = "left",
+): CanvasEdge {
   return {
     id: crypto.randomUUID(),
     from,
     to,
+    fromSide,
+    toSide,
     color: "#8b8b86",
   };
 }
@@ -162,9 +176,9 @@ export function createCanvasEdge(from: string, to: string): CanvasEdge {
 export function canvasNodeHeight(node: CanvasNode): number {
   switch (node.type) {
     case "image":
-      return 280;
+      return 88 + (node.height ?? 180) + (node.comment ? 42 : 0);
     case "moodboard":
-      return 300;
+      return 92 + Math.ceil(Math.max(node.images?.length ?? 0, 1) / 3) * 92;
     case "list":
       return 210;
     case "link":

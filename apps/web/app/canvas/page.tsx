@@ -1,0 +1,971 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  canvasNodeHeight,
+  createCanvasEdge,
+  createCanvasNode,
+  loadCanvas,
+  saveCanvas,
+  type CanvasBackground,
+  type CanvasData,
+  type CanvasNode,
+  type CanvasNodeType,
+  type CanvasPoint,
+  type CanvasStroke,
+  type CanvasTool,
+} from "@/lib/canvas";
+import type { Note, Notebook } from "@/lib/notebooks";
+import CanvasSidebar from "@/app/components/canvasSidebar";
+import CanvasNodeCard from "@/app/components/canvasNodeCard";
+import CanvasNodeModal from "@/app/components/canvasNodeModal";
+import CanvasNotePicker from "@/app/components/canvasNotePicker";
+
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 2.5;
+const PEN_COLOR = "#3b5bdb";
+const PEN_WIDTH = 2.5;
+
+const stripHtml = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export default function CanvasPage() {
+  const [data, setData] = useState<CanvasData>(() => loadCanvas());
+  const dataRef = useRef(data);
+
+  const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
+  const viewportRef = useRef(viewport);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+
+  useEffect(() => {
+    viewportRef.current = viewport;
+  }, [viewport]);
+
+  const [tool, setTool] = useState<CanvasTool>("select");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
+  const [pointerWorld, setPointerWorld] = useState<CanvasPoint | null>(null);
+  const [marquee, setMarquee] = useState<{
+    start: CanvasPoint;
+    current: CanvasPoint;
+  } | null>(null);
+  const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
+  const [nodeModal, setNodeModal] = useState<{
+    type: CanvasNodeType;
+    node?: CanvasNode;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [showNotePicker, setShowNotePicker] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+
+  const canvasRef = useRef<HTMLDivElement>(null);
+
+  const commit = useCallback((updater: (current: CanvasData) => CanvasData) => {
+    const next = updater(dataRef.current);
+    dataRef.current = next;
+    setData(next);
+    setSaveError(!saveCanvas(next));
+  }, []);
+
+  const update = useCallback((updater: (current: CanvasData) => CanvasData) => {
+    const next = updater(dataRef.current);
+    dataRef.current = next;
+    setData(next);
+  }, []);
+
+  const selectedNode = useMemo(
+    () =>
+      selectedIds.length === 1
+        ? data.nodes.find((node) => node.id === selectedIds[0])
+        : undefined,
+    [data.nodes, selectedIds],
+  );
+
+  const getCanvasRect = () => canvasRef.current?.getBoundingClientRect();
+
+  const screenToWorld = useCallback((clientX: number, clientY: number) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const current = viewportRef.current;
+    if (!rect) return { x: 0, y: 0 };
+    return {
+      x: (clientX - rect.left - current.x) / current.zoom,
+      y: (clientY - rect.top - current.y) / current.zoom,
+    };
+  }, []);
+
+  const zoomAt = useCallback(
+    (nextZoom: number, screenX?: number, screenY?: number) => {
+      const rect = getCanvasRect();
+      if (!rect) return;
+      const px = screenX ?? rect.width / 2;
+      const py = screenY ?? rect.height / 2;
+
+      setViewport((current) => {
+        const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
+        const worldX = (px - current.x) / current.zoom;
+        const worldY = (py - current.y) / current.zoom;
+        return {
+          x: px - worldX * clamped,
+          y: py - worldY * clamped,
+          zoom: clamped,
+        };
+      });
+    },
+    [],
+  );
+
+  const fitToNodes = useCallback(() => {
+    const rect = getCanvasRect();
+    if (!rect) return;
+    if (dataRef.current.nodes.length === 0) {
+      setViewport({ x: 0, y: 0, zoom: 1 });
+      return;
+    }
+
+    const padding = 130;
+    const bounds = dataRef.current.nodes.reduce(
+      (acc, node) => {
+        const height = canvasNodeHeight(node);
+        return {
+          minX: Math.min(acc.minX, node.x),
+          minY: Math.min(acc.minY, node.y),
+          maxX: Math.max(acc.maxX, node.x + node.width),
+          maxY: Math.max(acc.maxY, node.y + height),
+        };
+      },
+      {
+        minX: Number.POSITIVE_INFINITY,
+        minY: Number.POSITIVE_INFINITY,
+        maxX: Number.NEGATIVE_INFINITY,
+        maxY: Number.NEGATIVE_INFINITY,
+      },
+    );
+
+    const width = Math.max(bounds.maxX - bounds.minX, 1);
+    const height = Math.max(bounds.maxY - bounds.minY, 1);
+    const zoom = Math.min(
+      MAX_ZOOM,
+      Math.max(
+        MIN_ZOOM,
+        Math.min(
+          (rect.width - padding * 2) / width,
+          (rect.height - padding * 2) / height,
+          1.4,
+        ),
+      ),
+    );
+
+    setViewport({
+      x: rect.width / 2 - ((bounds.minX + bounds.maxX) / 2) * zoom,
+      y: rect.height / 2 - ((bounds.minY + bounds.maxY) / 2) * zoom,
+      zoom,
+    });
+  }, []);
+
+  useEffect(() => {
+    const element = canvasRef.current;
+    if (!element) return;
+
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = element.getBoundingClientRect();
+      if (event.ctrlKey || event.metaKey) {
+        const factor = Math.exp(-event.deltaY * 0.0015);
+        zoomAt(
+          viewportRef.current.zoom * factor,
+          event.clientX - rect.left,
+          event.clientY - rect.top,
+        );
+      } else {
+        setViewport((current) => ({
+          ...current,
+          x: current.x - event.deltaX,
+          y: current.y - event.deltaY,
+        }));
+      }
+    };
+
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, [zoomAt]);
+
+  const deleteSelection = useCallback(() => {
+    if (selectedEdgeId) {
+      commit((current) => ({
+        ...current,
+        edges: current.edges.filter((edge) => edge.id !== selectedEdgeId),
+      }));
+      setSelectedEdgeId(null);
+      return;
+    }
+
+    if (selectedIds.length === 0) return;
+    const ids = new Set(selectedIds);
+    commit((current) => ({
+      ...current,
+      nodes: current.nodes.filter((node) => !ids.has(node.id)),
+      edges: current.edges.filter(
+        (edge) => !ids.has(edge.from) && !ids.has(edge.to),
+      ),
+    }));
+    setSelectedIds([]);
+  }, [commit, selectedEdgeId, selectedIds]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (nodeModal || showNotePicker) return;
+
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        deleteSelection();
+        return;
+      }
+      if (event.key === "Escape") {
+        setSelectedIds([]);
+        setSelectedEdgeId(null);
+        setConnectingFrom(null);
+        setPointerWorld(null);
+        setMarquee(null);
+        setTool("select");
+        return;
+      }
+      if (event.key.toLowerCase() === "v") setTool("select");
+      if (event.key.toLowerCase() === "h") setTool("hand");
+      if (event.key.toLowerCase() === "p") setTool("pen");
+      if (event.key.toLowerCase() === "t") setTool("text");
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [deleteSelection, nodeModal, showNotePicker]);
+
+  const startPan = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const origin = viewportRef.current;
+
+    const onMove = (moveEvent: PointerEvent) => {
+      setViewport({
+        ...origin,
+        x: origin.x + moveEvent.clientX - startX,
+        y: origin.y + moveEvent.clientY - startY,
+      });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const startMarquee = (
+    event: React.PointerEvent<HTMLDivElement>,
+    start: CanvasPoint,
+  ) => {
+    if (!event.shiftKey) setSelectedIds([]);
+    setSelectedEdgeId(null);
+    setPointerWorld(null);
+    setMarquee({ start, current: start });
+
+    const onMove = (moveEvent: PointerEvent) => {
+      setMarquee({
+        start,
+        current: screenToWorld(moveEvent.clientX, moveEvent.clientY),
+      });
+    };
+    const onUp = (upEvent: PointerEvent) => {
+      const end = screenToWorld(upEvent.clientX, upEvent.clientY);
+      const minX = Math.min(start.x, end.x);
+      const maxX = Math.max(start.x, end.x);
+      const minY = Math.min(start.y, end.y);
+      const maxY = Math.max(start.y, end.y);
+      const matched = dataRef.current.nodes
+        .filter((node) => {
+          const height = canvasNodeHeight(node);
+          return (
+            node.x < maxX &&
+            node.x + node.width > minX &&
+            node.y < maxY &&
+            node.y + height > minY
+          );
+        })
+        .map((node) => node.id);
+      if (matched.length > 0) {
+        setSelectedIds((prev) =>
+          event.shiftKey ? Array.from(new Set([...prev, ...matched])) : matched,
+        );
+      }
+      setMarquee(null);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const startStroke = (start: CanvasPoint) => {
+    let stroke: CanvasStroke = {
+      id: crypto.randomUUID(),
+      points: [start],
+      color: PEN_COLOR,
+      width: PEN_WIDTH,
+    };
+    setActiveStroke(stroke);
+
+    const onMove = (event: PointerEvent) => {
+      const point = screenToWorld(event.clientX, event.clientY);
+      stroke = { ...stroke, points: [...stroke.points, point] };
+      setActiveStroke(stroke);
+    };
+    const onUp = () => {
+      if (stroke.points.length > 1) {
+        commit((current) => ({
+          ...current,
+          strokes: [...current.strokes, stroke],
+        }));
+      }
+      setActiveStroke(null);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const handleCanvasPointerDown = (
+    event: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    if (event.button !== 0 && event.button !== 1) return;
+    if (tool === "hand" || event.button === 1) {
+      startPan(event);
+      return;
+    }
+
+    const world = screenToWorld(event.clientX, event.clientY);
+
+    if (tool === "pen") {
+      event.preventDefault();
+      startStroke(world);
+      return;
+    }
+
+    if (tool === "text") {
+      event.preventDefault();
+      setNodeModal({ type: "text", x: world.x, y: world.y });
+      setTool("select");
+      return;
+    }
+
+    if (connectingFrom) {
+      setConnectingFrom(null);
+      setPointerWorld(null);
+      return;
+    }
+
+    startMarquee(event, world);
+  };
+
+  const handleCanvasPointerMove = (
+    event: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    if (connectingFrom) {
+      setPointerWorld(screenToWorld(event.clientX, event.clientY));
+    }
+  };
+
+  const openEditor = (node: CanvasNode) => {
+    setNodeModal({ type: node.type, node, x: node.x, y: node.y });
+  };
+
+  const handleNodePointerDown = (
+    event: React.PointerEvent<HTMLDivElement>,
+    node: CanvasNode,
+  ) => {
+    event.stopPropagation();
+    if (tool === "hand" || event.button !== 0) return;
+
+    if (connectingFrom) {
+      if (connectingFrom !== node.id) {
+        commit((current) => {
+          const exists = current.edges.some(
+            (edge) =>
+              (edge.from === connectingFrom && edge.to === node.id) ||
+              (edge.from === node.id && edge.to === connectingFrom),
+          );
+          if (exists) return current;
+          return {
+            ...current,
+            edges: [
+              ...current.edges,
+              createCanvasEdge(connectingFrom, node.id),
+            ],
+          };
+        });
+      }
+      setConnectingFrom(null);
+      setPointerWorld(null);
+      return;
+    }
+
+    event.preventDefault();
+    let nextSelection = selectedIds;
+
+    if (event.shiftKey) {
+      nextSelection = selectedIds.includes(node.id)
+        ? selectedIds.filter((id) => id !== node.id)
+        : [...selectedIds, node.id];
+      setSelectedIds(nextSelection);
+      if (!nextSelection.includes(node.id)) return;
+    } else if (!selectedIds.includes(node.id)) {
+      nextSelection = [node.id];
+      setSelectedIds(nextSelection);
+    }
+
+    setSelectedEdgeId(null);
+    setPointerWorld(null);
+
+    const start = screenToWorld(event.clientX, event.clientY);
+    const initial = new Map(
+      dataRef.current.nodes
+        .filter((item) => nextSelection.includes(item.id))
+        .map((item) => [item.id, { x: item.x, y: item.y }]),
+    );
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const point = screenToWorld(moveEvent.clientX, moveEvent.clientY);
+      const dx = point.x - start.x;
+      const dy = point.y - start.y;
+      update((current) => ({
+        ...current,
+        nodes: current.nodes.map((item) => {
+          const origin = initial.get(item.id);
+          return origin
+            ? {
+                ...item,
+                x: origin.x + dx,
+                y: origin.y + dy,
+                updatedAt: new Date().toISOString(),
+              }
+            : item;
+        }),
+      }));
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      setSaveError(!saveCanvas(dataRef.current));
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const startConnection = (nodeId: string) => {
+    if (connectingFrom && connectingFrom !== nodeId) {
+      commit((current) => {
+        const exists = current.edges.some(
+          (edge) =>
+            (edge.from === connectingFrom && edge.to === nodeId) ||
+            (edge.from === nodeId && edge.to === connectingFrom),
+        );
+        if (exists) return current;
+        return {
+          ...current,
+          edges: [...current.edges, createCanvasEdge(connectingFrom, nodeId)],
+        };
+      });
+      setConnectingFrom(null);
+      setPointerWorld(null);
+      return;
+    }
+    setConnectingFrom(nodeId);
+    setSelectedEdgeId(null);
+  };
+
+  const openTemplate = (type: CanvasNodeType) => {
+    const rect = getCanvasRect();
+    const current = viewportRef.current;
+    const centerX = rect
+      ? (rect.width / 2 - current.x) / current.zoom
+      : 400;
+    const centerY = rect
+      ? (rect.height / 2 - current.y) / current.zoom
+      : 300;
+    const offset = (dataRef.current.nodes.length % 6) * 18;
+    setNodeModal({
+      type,
+      x: centerX - 140 + offset,
+      y: centerY - 100 + offset,
+    });
+  };
+
+  const saveNode = (patch: Partial<CanvasNode>) => {
+    if (!nodeModal) return;
+    if (nodeModal.node) {
+      const id = nodeModal.node.id;
+      commit((current) => ({
+        ...current,
+        nodes: current.nodes.map((node) =>
+          node.id === id
+            ? { ...node, ...patch, updatedAt: new Date().toISOString() }
+            : node,
+        ),
+      }));
+    } else {
+      const base = createCanvasNode(nodeModal.type, nodeModal.x, nodeModal.y);
+      const node: CanvasNode = {
+        ...base,
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      };
+      commit((current) => ({
+        ...current,
+        nodes: [...current.nodes, node],
+      }));
+      setSelectedIds([node.id]);
+    }
+    setNodeModal(null);
+  };
+
+  const addNoteFromLyno = (notebook: Notebook, note: Note) => {
+    const rect = getCanvasRect();
+    const current = viewportRef.current;
+    const centerX = rect
+      ? (rect.width / 2 - current.x) / current.zoom
+      : 400;
+    const centerY = rect
+      ? (rect.height / 2 - current.y) / current.zoom
+      : 300;
+    const base = createCanvasNode("note", centerX - 140, centerY - 100);
+    const node: CanvasNode = {
+      ...base,
+      title: note.title || "Sin título",
+      content: stripHtml(note.content).slice(0, 500),
+      noteId: note.id,
+      notebookId: notebook.id,
+      updatedAt: new Date().toISOString(),
+    };
+    commit((currentData) => ({
+      ...currentData,
+      nodes: [...currentData.nodes, node],
+    }));
+    setSelectedIds([node.id]);
+    setShowNotePicker(false);
+  };
+
+  const updateSelected = (patch: Partial<CanvasNode>) => {
+    if (!selectedNode) return;
+    commit((current) => ({
+      ...current,
+      nodes: current.nodes.map((node) =>
+        node.id === selectedNode.id
+          ? { ...node, ...patch, updatedAt: new Date().toISOString() }
+          : node,
+      ),
+    }));
+  };
+
+  const setBackground = (background: CanvasBackground) => {
+    commit((current) => ({
+      ...current,
+      settings: { ...current.settings, background },
+    }));
+  };
+
+  const backgroundStyle: React.CSSProperties =
+    data.settings.background === "dots"
+      ? {
+          backgroundColor: "#ffffff",
+          backgroundImage:
+            "radial-gradient(circle, #d6d3d1 1px, transparent 1.2px)",
+          backgroundSize: `${24 * viewport.zoom}px ${24 * viewport.zoom}px`,
+          backgroundPosition: `${viewport.x}px ${viewport.y}px`,
+        }
+      : data.settings.background === "grid"
+        ? {
+            backgroundColor: "#ffffff",
+            backgroundImage:
+              "linear-gradient(#eeeceb 1px, transparent 1px), linear-gradient(90deg, #eeeceb 1px, transparent 1px)",
+            backgroundSize: `${28 * viewport.zoom}px ${28 * viewport.zoom}px`,
+            backgroundPosition: `${viewport.x}px ${viewport.y}px`,
+          }
+        : { backgroundColor: "#ffffff" };
+
+  const edgePath = (from: CanvasNode, to: CanvasNode) => {
+    const fromX = from.x + from.width;
+    const fromY = from.y + canvasNodeHeight(from) / 2;
+    const toX = to.x;
+    const toY = to.y + canvasNodeHeight(to) / 2;
+    const dx = Math.max(70, Math.abs(toX - fromX) * 0.42);
+    return `M ${fromX} ${fromY} C ${fromX + dx} ${fromY}, ${toX - dx} ${toY}, ${toX} ${toY}`;
+  };
+
+  const connectingNode = connectingFrom
+    ? data.nodes.find((node) => node.id === connectingFrom)
+    : undefined;
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-bg">
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-bg/80 px-4 py-3 backdrop-blur-xl">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            href="/notebooks"
+            aria-label="Volver a notebooks"
+            className="grid size-9 shrink-0 place-items-center rounded-full border border-border bg-surface text-text-3 transition hover:border-border-strong hover:text-text"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-4">
+              <path d="M15.75 19.5 8.25 12l7.5-7.5" />
+            </svg>
+          </Link>
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-text-3">
+              Tu espacio libre
+            </p>
+            <h1 className="truncate text-sm font-semibold text-text">
+              Canvas
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {saveError ? (
+            <span className="text-[10px] font-medium text-error-ink">
+              No se pudo guardar en este dispositivo
+            </span>
+          ) : (
+            <span className="flex items-center gap-1.5 text-[10px] text-text-3">
+              <span className="size-1.5 rounded-full bg-green-500" />
+              Guardado en este dispositivo
+            </span>
+          )}
+          <span className="hidden text-[10px] text-text-3 sm:inline">
+            <kbd className="rounded border border-border bg-surface px-1.5 py-0.5">V</kbd>{" "}
+            seleccionar ·{" "}
+            <kbd className="rounded border border-border bg-surface px-1.5 py-0.5">H</kbd>{" "}
+            mover
+          </span>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <CanvasSidebar
+          tool={tool}
+          onToolChange={setTool}
+          background={data.settings.background}
+          onBackgroundChange={setBackground}
+          selectedNode={selectedNode}
+          selectedCount={selectedIds.length}
+          onUpdateSelected={updateSelected}
+          onDeleteSelection={deleteSelection}
+          onAddTemplate={openTemplate}
+          onImportNote={() => setShowNotePicker(true)}
+        />
+
+        <div
+          ref={canvasRef}
+          className={`relative min-w-0 flex-1 overflow-hidden ${
+            tool === "hand"
+              ? "cursor-grab active:cursor-grabbing"
+              : tool === "pen"
+                ? "cursor-crosshair"
+                : "cursor-default"
+          }`}
+          style={backgroundStyle}
+          onPointerDown={handleCanvasPointerDown}
+          onPointerMove={handleCanvasPointerMove}
+        >
+          <div
+            className="absolute left-0 top-0 origin-top-left"
+            style={{
+              transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
+            }}
+          >
+            <svg
+              className="pointer-events-none absolute left-0 top-0 overflow-visible"
+              width="1"
+              height="1"
+            >
+              <defs>
+                <marker
+                  id="canvas-arrow"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="5"
+                  markerHeight="5"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#8b8b86" />
+                </marker>
+              </defs>
+
+              {data.edges.map((edge) => {
+                const from = data.nodes.find((node) => node.id === edge.from);
+                const to = data.nodes.find((node) => node.id === edge.to);
+                if (!from || !to) return null;
+                const path = edgePath(from, to);
+                const selected = selectedEdgeId === edge.id;
+                return (
+                  <g key={edge.id}>
+                    <path
+                      d={path}
+                      fill="none"
+                      stroke={selected ? "#3b5bdb" : edge.color}
+                      strokeWidth={selected ? 2.2 : 1.5}
+                      strokeDasharray="6 6"
+                      markerEnd="url(#canvas-arrow)"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    <path
+                      d={path}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth="16"
+                      className="pointer-events-auto cursor-pointer"
+                      onPointerDown={(event) => {
+                        event.stopPropagation();
+                        setSelectedIds([]);
+                        setConnectingFrom(null);
+                        setSelectedEdgeId(edge.id);
+                      }}
+                      onDoubleClick={(event) => {
+                        event.stopPropagation();
+                        commit((current) => ({
+                          ...current,
+                          edges: current.edges.filter(
+                            (item) => item.id !== edge.id,
+                          ),
+                        }));
+                      }}
+                    />
+                  </g>
+                );
+              })}
+
+              {connectingNode && pointerWorld && (
+                <path
+                  d={previewPath(connectingNode, pointerWorld)}
+                  fill="none"
+                  stroke="#3b5bdb"
+                  strokeWidth="1.5"
+                  strokeDasharray="5 5"
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+
+              {data.strokes.map((stroke) => (
+                <path
+                  key={stroke.id}
+                  d={pointsToPath(stroke.points)}
+                  fill="none"
+                  stroke={stroke.color}
+                  strokeWidth={stroke.width}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+              {activeStroke && (
+                <path
+                  d={pointsToPath(activeStroke.points)}
+                  fill="none"
+                  stroke={activeStroke.color}
+                  strokeWidth={activeStroke.width}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+            </svg>
+
+            {data.nodes.map((node) => (
+              <CanvasNodeCard
+                key={node.id}
+                node={node}
+                selected={selectedIds.includes(node.id)}
+                isConnectTarget={
+                  Boolean(connectingFrom) && connectingFrom !== node.id
+                }
+                onPointerDown={(event) => handleNodePointerDown(event, node)}
+                onDoubleClick={() => openEditor(node)}
+                onStartConnection={() => startConnection(node.id)}
+              />
+            ))}
+          </div>
+
+          {marquee && (
+            <div
+              className="pointer-events-none absolute z-30 border border-brand/70 bg-brand/10"
+              style={{
+                left: Math.min(marquee.start.x, marquee.current.x) * viewport.zoom + viewport.x,
+                top: Math.min(marquee.start.y, marquee.current.y) * viewport.zoom + viewport.y,
+                width: Math.abs(marquee.current.x - marquee.start.x) * viewport.zoom,
+                height: Math.abs(marquee.current.y - marquee.start.y) * viewport.zoom,
+              }}
+            />
+          )}
+
+          {data.nodes.length === 0 && (
+            <div className="pointer-events-none absolute inset-0 grid place-items-center">
+              <div className="max-w-xs text-center">
+                <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-surface-2 text-text-3">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-5">
+                    <path d="M12 19l7-7a4.2 4.2 0 0 0-6-6l-7 7v6h6Z" />
+                    <path d="m15 5 4 4" />
+                  </svg>
+                </span>
+                <p className="mt-3 text-sm font-semibold text-text">
+                  Tu canvas está vacío
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-text-3">
+                  Añade una nota, una imagen o un moodboard desde la barra de la
+                  izquierda. Arrastra todo a tu gusto.
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div
+            className="absolute bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-border bg-surface/95 p-1.5 shadow-[0_16px_40px_rgba(28,25,23,0.15)] backdrop-blur"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <ToolbarButton
+              active={tool === "select"}
+              label="Seleccionar"
+              onClick={() => setTool("select")}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-4">
+                <path d="m5 3 14 7-6 2-2 6-6-15Z" />
+              </svg>
+            </ToolbarButton>
+            <ToolbarButton
+              active={tool === "hand"}
+              label="Mover"
+              onClick={() => setTool("hand")}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-4">
+                <path d="M7 11V6a2 2 0 0 1 4 0v5M11 11V4a2 2 0 0 1 4 0v7M15 11V6a2 2 0 0 1 4 0v8a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.5L3 14a2 2 0 0 1 3.4-2l1.6 2" />
+              </svg>
+            </ToolbarButton>
+            <ToolbarButton
+              active={tool === "pen"}
+              label="Pincel"
+              onClick={() => setTool("pen")}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-4">
+                <path d="m15 4 5 5-9.5 9.5a3 3 0 0 1-1.5.8L4 20l.7-5a3 3 0 0 1 .8-1.5L15 4Z" />
+                <path d="m13 6 5 5" />
+              </svg>
+            </ToolbarButton>
+            <ToolbarButton
+              active={tool === "text"}
+              label="Texto"
+              onClick={() => setTool("text")}
+            >
+              <span className="text-sm font-semibold">T</span>
+            </ToolbarButton>
+            <span className="mx-1 h-5 w-px bg-border" />
+            <ToolbarButton label="Alejar" onClick={() => zoomAt(viewport.zoom - 0.15)}>
+              <span className="text-base leading-none">−</span>
+            </ToolbarButton>
+            <span className="min-w-10 text-center text-[10px] font-medium text-text-3">
+              {Math.round(viewport.zoom * 100)}%
+            </span>
+            <ToolbarButton label="Acercar" onClick={() => zoomAt(viewport.zoom + 0.15)}>
+              <span className="text-base leading-none">+</span>
+            </ToolbarButton>
+            <ToolbarButton label="Ajustar al contenido" onClick={fitToNodes}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-4">
+                <path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6" />
+              </svg>
+            </ToolbarButton>
+          </div>
+        </div>
+      </div>
+
+      {nodeModal && (
+        <CanvasNodeModal
+          key={`${nodeModal.type}-${nodeModal.node?.id ?? "new"}`}
+          type={nodeModal.type}
+          initial={nodeModal.node}
+          onClose={() => setNodeModal(null)}
+          onSave={saveNode}
+        />
+      )}
+      {showNotePicker && (
+        <CanvasNotePicker
+          onClose={() => setShowNotePicker(false)}
+          onSelect={addNoteFromLyno}
+        />
+      )}
+    </div>
+  );
+}
+
+function ToolbarButton({
+  active = false,
+  label,
+  onClick,
+  children,
+}: {
+  active?: boolean;
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`grid size-8 place-items-center rounded-lg transition ${
+        active
+          ? "bg-text text-white"
+          : "text-text-2 hover:bg-surface-2 hover:text-text"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function previewPath(from: CanvasNode, to: CanvasPoint): string {
+  const startX = from.x + from.width;
+  const startY = from.y + canvasNodeHeight(from) / 2;
+  const dx = Math.max(60, Math.abs(to.x - startX) * 0.4);
+  return `M ${startX} ${startY} C ${startX + dx} ${startY}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`;
+}
+
+function pointsToPath(points: CanvasPoint[]): string {
+  if (points.length === 0) return "";
+  const [first, ...rest] = points;
+  return `M ${first.x} ${first.y} ${rest
+    .map((point) => `L ${point.x} ${point.y}`)
+    .join(" ")}`;
+}

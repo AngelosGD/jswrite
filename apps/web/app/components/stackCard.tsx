@@ -25,7 +25,7 @@ export default function StackCard({
   return (
     <div
       onContextMenu={onContextMenu}
-      className="group flex flex-col rounded-3xl border border-border bg-surface p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[0_14px_36px_rgba(28,25,23,0.08)]"
+      className="group flex h-full flex-col rounded-3xl border border-border bg-surface p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[0_14px_36px_rgba(28,25,23,0.08)]"
     >
       <div className="flex items-start justify-between gap-2">
         <button

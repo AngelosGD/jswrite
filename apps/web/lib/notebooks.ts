@@ -52,6 +52,7 @@ export type Notebook = {
   color: string;
   pinned: boolean;
   starred: boolean;
+  order?: number;
   tags?: Tag[];
   createdAt: string;
   updatedAt: string;
@@ -195,6 +196,18 @@ export function updateNotebook(
 
 export function deleteNotebook(notebooks: Notebook[], id: string): Notebook[] {
   return notebooks.filter((n) => n.id !== id);
+}
+
+export function reorderNotebooks(
+  notebooks: Notebook[],
+  orderedIds: string[],
+): Notebook[] {
+  const positions = new Map(orderedIds.map((id, index) => [id, index]));
+  return notebooks.map((notebook) =>
+    positions.has(notebook.id)
+      ? { ...notebook, order: positions.get(notebook.id) }
+      : notebook,
+  );
 }
 
 export function useNotebooks(): Notebook[] {

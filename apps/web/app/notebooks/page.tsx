@@ -5,6 +5,7 @@ import {
   addNote,
   updaetNote,
   deleteNotebook,
+  reorderNotebooks,
   saveNotebooks,
   deleteNote,
   updateNotebook,
@@ -107,6 +108,7 @@ export default function NotebooksPage() {
   const [focusMode, setFocusMode] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(288);
+  const [resizingSidebar, setResizingSidebar] = useState(false);
 
   // ? todas las etiquetas existentes (notebooks + rápidas), sin duplicados
   const allTags = useMemo(() => {
@@ -429,6 +431,10 @@ export default function NotebooksPage() {
     saveNotebooks(updateNotebook(notebooks, id, { name, color }));
   }
 
+  function handleReorderStacks(orderedIds: string[]) {
+    saveNotebooks(reorderNotebooks(notebooks, orderedIds));
+  }
+
   // todo: funcion para eliminar la nota
   const handleDeleteNote = (notebookId: string, noteId: string) => {
     saveNotebooks(deleteNote(notebooks, notebookId, noteId));
@@ -516,12 +522,10 @@ export default function NotebooksPage() {
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
+      setResizingSidebar(false);
     };
 
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
+    setResizingSidebar(true);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   }
@@ -1674,6 +1678,10 @@ export default function NotebooksPage() {
         </aside>
       )}
 
+      {resizingSidebar && (
+        <div className="fixed inset-0 z-[100] cursor-col-resize select-none" />
+      )}
+
       <main className="flex-1 overflow-y-auto bg-bg">
         {selectedQuickNote ? (
           <NoteEditor
@@ -1773,6 +1781,7 @@ export default function NotebooksPage() {
             onAddNote={handleAddNote}
             onTogglePin={handleTogglePin}
             onToggleStar={handleToggleStar}
+            onReorderStacks={handleReorderStacks}
           />
         )}
       </main>

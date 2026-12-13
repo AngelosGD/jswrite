@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { motion } from "motion/react";
 import StackCard from "./stackCard";
 import { getNoteTags, type Notebook, type Note } from "@/lib/notebooks";
 
@@ -15,6 +16,7 @@ export default function DashboardHome({
   onAddNote,
   onTogglePin,
   onToggleStar,
+  onReorderStacks,
 }: {
   notebooks: Notebook[];
   onNewNotebook: () => void;
@@ -26,16 +28,41 @@ export default function DashboardHome({
   onAddNote: (notebookId: string) => void;
   onTogglePin: (notebookId: string) => void;
   onToggleStar: (notebookId: string) => void;
+  onReorderStacks: (orderedIds: string[]) => void;
 }) {
   const [showStacks, setShowStacks] = useState(true);
   const [showPinned, setShowPinned] = useState(true);
+  const [draggedStackId, setDraggedStackId] = useState<string | null>(null);
 
-  const sorted = [...notebooks].sort(
-    (a, b) =>
+  const hasCustomOrder = notebooks.some(
+    (notebook) => typeof notebook.order === "number",
+  );
+  const sorted = [...notebooks].sort((a, b) => {
+    if (hasCustomOrder) {
+      const aOrder = a.order ?? Number.MAX_SAFE_INTEGER;
+      const bOrder = b.order ?? Number.MAX_SAFE_INTEGER;
+      if (aOrder !== bOrder) return aOrder - bOrder;
+    }
+    return (
       Number(b.pinned) - Number(a.pinned) ||
       Number(b.starred) - Number(a.starred) ||
-      b.updatedAt.localeCompare(a.updatedAt),
-  );
+      b.updatedAt.localeCompare(a.updatedAt)
+    );
+  });
+
+  const handleStackDragOver =
+    (targetId: string) => (event: React.DragEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      if (!draggedStackId || draggedStackId === targetId) return;
+      const ids = sorted.map((notebook) => notebook.id);
+      const from = ids.indexOf(draggedStackId);
+      const to = ids.indexOf(targetId);
+      if (from < 0 || to < 0) return;
+      const next = [...ids];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      onReorderStacks(next);
+    };
 
   const pinned = notebooks.flatMap((notebook) =>
     notebook.notes
@@ -346,14 +373,36 @@ export default function DashboardHome({
         ) : (
           <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {sorted.map((notebook) => (
-              <StackCard
+              <motion.div
                 key={notebook.id}
-                notebook={notebook}
-                onOpen={() => onOpenNotebook(notebook.id)}
-                onAddNote={() => onAddNote(notebook.id)}
-                onTogglePin={() => onTogglePin(notebook.id)}
-                onToggleStar={() => onToggleStar(notebook.id)}
-              />
+                layout
+                draggable
+                onDragStartCapture={(event) => {
+                  setDraggedStackId(notebook.id);
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", notebook.id);
+                }}
+                onDragOver={handleStackDragOver(notebook.id)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDraggedStackId(null);
+                }}
+                onDragEndCapture={() => setDraggedStackId(null)}
+                transition={{ type: "spring", stiffness: 450, damping: 38 }}
+                className={`h-full min-w-0 cursor-grab active:cursor-grabbing ${
+                  draggedStackId === notebook.id
+                    ? "opacity-40"
+                    : "opacity-100"
+                }`}
+              >
+                <StackCard
+                  notebook={notebook}
+                  onOpen={() => onOpenNotebook(notebook.id)}
+                  onAddNote={() => onAddNote(notebook.id)}
+                  onTogglePin={() => onTogglePin(notebook.id)}
+                  onToggleStar={() => onToggleStar(notebook.id)}
+                />
+              </motion.div>
             ))}
           </div>
           ))}

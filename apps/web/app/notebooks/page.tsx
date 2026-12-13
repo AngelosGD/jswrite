@@ -71,6 +71,7 @@ export default function NotebooksPage() {
 
   const [query, setQuery] = useState("");
   const [noteQuery, setNoteQuery] = useState("");
+  const [noteView, setNoteView] = useState<"grid" | "list">("grid");
   const [activeTag, setActiveTag] = useState<string | null>(null);
 
   const [expandedNotebooks, setExpandedNotebooks] = useState<Set<string>>(
@@ -1762,6 +1763,8 @@ export default function NotebooksPage() {
               <NotebookHome
                 notebook={openNb}
                 query={noteQuery}
+                view={noteView}
+                onViewChange={setNoteView}
                 activeTag={activeTag}
                 onAddNote={() => handleAddNote(openNb.id)}
                 onOpenNote={(noteId) => handleOpenNote(openNb.id, noteId)}

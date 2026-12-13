@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { getNoteTags, type Notebook, type Note } from "@/lib/notebooks";
 
@@ -23,6 +23,8 @@ const formatDate = (value: string) =>
 export default function NotebookHome({
   notebook,
   query,
+  view,
+  onViewChange,
   activeTag,
   onAddNote,
   onOpenNote,
@@ -35,6 +37,8 @@ export default function NotebookHome({
 }: {
   notebook: Notebook;
   query: string;
+  view: "grid" | "list";
+  onViewChange: (view: "grid" | "list") => void;
   activeTag: string | null;
   onAddNote: () => void;
   onOpenNote: (noteId: string) => void;
@@ -47,10 +51,35 @@ export default function NotebookHome({
 }) {
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [view, setView] = useState<"grid" | "list">("grid");
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const filterRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!filterOpen) return;
+
+    const onPointerDown = (event: MouseEvent) => {
+      if (
+        filterRef.current &&
+        !filterRef.current.contains(event.target as Node)
+      ) {
+        setFilterOpen(false);
+      }
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setFilterOpen(false);
+    };
+
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [filterOpen]);
 
   const hasCustomOrder = notebook.notes.some(
     (note) => typeof note.order === "number",
@@ -291,42 +320,178 @@ export default function NotebookHome({
                 </span>
               </h2>
 
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                <FilterChip
-                  active={!activeTag && !pinnedOnly}
-                  onClick={() => {
-                    onSelectTag(null);
-                    setPinnedOnly(false);
-                  }}
+              <div className="relative mt-2.5" ref={filterRef}>
+                <button
+                  type="button"
+                  onClick={() => setFilterOpen((value) => !value)}
+                  aria-expanded={filterOpen}
+                  className="inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-[11px] font-medium text-text-2 transition hover:border-border-strong hover:text-text"
                 >
-                  Todas
-                </FilterChip>
-                <FilterChip
-                  active={pinnedOnly}
-                  onClick={() => {
-                    setPinnedOnly((value) => !value);
-                    onSelectTag(null);
-                  }}
-                >
-                  Fijadas
-                </FilterChip>
-                {tags.map((tag) => {
-                  const active =
-                    activeTag?.toLowerCase() === tag.label.toLowerCase();
-                  return (
-                    <FilterChip
-                      key={tag.label}
-                      active={active}
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="size-3.5 text-text-3"
+                  >
+                    <path d="M4 6h16M7 12h10M10 18h4" />
+                  </svg>
+                  Filtrar
+                  <span
+                    className="rounded-full px-1.5 py-0.5 text-[10px]"
+                    style={
+                      activeTag || pinnedOnly
+                        ? { backgroundColor: "#dce6ff", color: "#3451c7" }
+                        : { backgroundColor: "var(--color-surface-2)" }
+                    }
+                  >
+                    {activeTag
+                      ? `#${activeTag}`
+                      : pinnedOnly
+                        ? "Fijadas"
+                        : "Todas"}
+                  </span>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={`size-3 transition-transform duration-200 ${
+                      filterOpen ? "rotate-180" : ""
+                    }`}
+                  >
+                    <path d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                  </svg>
+                </button>
+
+                {filterOpen && (
+                  <div className="absolute left-0 top-full z-40 mt-2 w-60 overflow-hidden rounded-2xl border border-border bg-surface p-1.5 shadow-[0_18px_50px_rgba(28,25,23,0.16)]">
+                    <button
+                      type="button"
                       onClick={() => {
+                        onSelectTag(null);
                         setPinnedOnly(false);
-                        onSelectTag(active ? null : tag.label);
+                        setFilterOpen(false);
                       }}
-                      color={tag.color}
+                      className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                        !activeTag && !pinnedOnly
+                          ? "bg-blue-bg/60 text-text"
+                          : "text-text-2 hover:bg-surface-2 hover:text-text"
+                      }`}
                     >
-                      #{tag.label}
-                    </FilterChip>
-                  );
-                })}
+                      <span className="grid size-4 place-items-center text-blue-ink">
+                        {!activeTag && !pinnedOnly && (
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="size-3.5"
+                          >
+                            <path d="m5 12 4 4L19 6" />
+                          </svg>
+                        )}
+                      </span>
+                      <span className="flex-1 font-medium">Todas las notas</span>
+                      <span className="text-[10px] text-text-3">
+                        {notebook.notes.length}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectTag(null);
+                        setPinnedOnly(true);
+                        setFilterOpen(false);
+                      }}
+                      className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                        pinnedOnly
+                          ? "bg-blue-bg/60 text-text"
+                          : "text-text-2 hover:bg-surface-2 hover:text-text"
+                      }`}
+                    >
+                      <span className="grid size-4 place-items-center text-blue-ink">
+                        {pinnedOnly && (
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="size-3.5"
+                          >
+                            <path d="m5 12 4 4L19 6" />
+                          </svg>
+                        )}
+                      </span>
+                      <span className="flex-1 font-medium">Fijadas</span>
+                      <span className="text-[10px] text-text-3">
+                        {pinnedCount}
+                      </span>
+                    </button>
+
+                    {tags.length > 0 && (
+                      <>
+                        <div className="my-1 h-px bg-border" />
+                        <p className="px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-text-3">
+                          Etiquetas
+                        </p>
+                        <div className="max-h-52 overflow-y-auto">
+                          {tags.map((tag) => {
+                            const active =
+                              activeTag?.toLowerCase() ===
+                              tag.label.toLowerCase();
+                            return (
+                              <button
+                                key={tag.label}
+                                type="button"
+                                onClick={() => {
+                                  onSelectTag(active ? null : tag.label);
+                                  setPinnedOnly(false);
+                                  setFilterOpen(false);
+                                }}
+                                className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                                  active
+                                    ? "bg-surface-2 text-text"
+                                    : "text-text-2 hover:bg-surface-2 hover:text-text"
+                                }`}
+                              >
+                                <span
+                                  className="size-2 rounded-full"
+                                  style={{ backgroundColor: tag.color }}
+                                />
+                                <span className="flex-1 truncate">
+                                  #{tag.label}
+                                </span>
+                                {active && (
+                                  <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2.2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="size-3.5 text-blue-ink"
+                                  >
+                                    <path d="m5 12 4 4L19 6" />
+                                  </svg>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -378,7 +543,7 @@ export default function NotebookHome({
               <div className="flex items-center rounded-xl border border-border bg-surface p-0.5">
                 <button
                   type="button"
-                  onClick={() => setView("grid")}
+                  onClick={() => onViewChange("grid")}
                   aria-label="Vista de cuadrícula"
                   title="Vista de cuadrícula"
                   className={`grid size-8 place-items-center rounded-lg transition ${
@@ -404,7 +569,7 @@ export default function NotebookHome({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setView("list")}
+                  onClick={() => onViewChange("list")}
                   aria-label="Vista de lista"
                   title="Vista de lista"
                   className={`grid size-8 place-items-center rounded-lg transition ${
@@ -506,45 +671,6 @@ export default function NotebookHome({
         </section>
       )}
     </div>
-  );
-}
-
-function FilterChip({
-  active,
-  color,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  color?: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  const style =
-    color === undefined
-      ? undefined
-      : active
-        ? { backgroundColor: color, borderColor: color, color: "#fff" }
-        : {
-            backgroundColor: `${color}1a`,
-            borderColor: `${color}33`,
-            color,
-          };
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition active:scale-95 ${
-        active && color === undefined
-          ? "border-text bg-text text-white"
-          : "border-border bg-surface text-text-2 hover:border-border-strong hover:text-text"
-      }`}
-      style={style}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -773,18 +899,6 @@ function NoteRow({
         <span className="shrink-0 text-[10px] text-text-3">
           {formatDate(note.updatedAt)}
         </span>
-
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="size-3.5 shrink-0 text-text-3"
-        >
-          <path d="m9 18 6-6-6-6" />
-        </svg>
       </button>
 
       <button
@@ -809,6 +923,26 @@ function NoteRow({
         >
           <path d="M9 3h6l-.75 5.25L18 12v2H6v-2l3.75-3.75L9 3Z" />
           <path d="M12 14v7" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label="Abrir nota"
+        title="Abrir nota"
+        className="grid size-7 shrink-0 place-items-center rounded-full text-text-3 transition hover:bg-surface-2 hover:text-text"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="size-3.5"
+        >
+          <path d="m9 18 6-6-6-6" />
         </svg>
       </button>
     </div>

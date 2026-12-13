@@ -20,7 +20,6 @@ import {
 import type { Note, Notebook } from "@/lib/notebooks";
 import CanvasSidebar from "@/app/components/canvasSidebar";
 import CanvasNodeCard from "@/app/components/canvasNodeCard";
-import CanvasNodeModal from "@/app/components/canvasNodeModal";
 import CanvasNotePicker from "@/app/components/canvasNotePicker";
 import CanvasImageDropModal from "@/app/components/canvasImageDropModal";
 
@@ -84,12 +83,6 @@ export default function CanvasPage() {
     current: CanvasPoint;
   } | null>(null);
   const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
-  const [nodeModal, setNodeModal] = useState<{
-    type: CanvasNodeType;
-    node?: CanvasNode;
-    x: number;
-    y: number;
-  } | null>(null);
   const [showNotePicker, setShowNotePicker] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [pendingDrop, setPendingDrop] = useState<{
@@ -97,6 +90,10 @@ export default function CanvasPage() {
     y: number;
     images: { src: string; name: string }[];
   } | null>(null);
+  const [nodeHeights, setNodeHeights] = useState<Record<string, number>>({});
+  const [draggingNodeIds, setDraggingNodeIds] = useState<string[]>([]);
+  const [trashNear, setTrashNear] = useState(false);
+  const trashRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const loaded = loadCanvas();
@@ -149,15 +146,38 @@ export default function CanvasPage() {
     };
   }, []);
 
+  const measureNode = useCallback((nodeId: string, height: number) => {
+    setNodeHeights((current) =>
+      current[nodeId] === height
+        ? current
+        : { ...current, [nodeId]: height },
+    );
+  }, []);
+
+  const heightOf = useCallback(
+    (node: CanvasNode) => nodeHeights[node.id] ?? canvasNodeHeight(node),
+    [nodeHeights],
+  );
+
   const targetSideFor = (target: CanvasNode, source: CanvasNode): CanvasSide => {
     const sourceX = source.x + source.width / 2;
-    const sourceY = source.y + canvasNodeHeight(source) / 2;
+    const sourceY = source.y + heightOf(source) / 2;
     const targetX = target.x + target.width / 2;
-    const targetY = target.y + canvasNodeHeight(target) / 2;
+    const targetY = target.y + heightOf(target) / 2;
     const dx = sourceX - targetX;
     const dy = sourceY - targetY;
     if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? "left" : "right";
     return dy > 0 ? "top" : "bottom";
+  };
+
+  const sideFromPoint = (node: CanvasNode, point: CanvasPoint): CanvasSide => {
+    const distances: [CanvasSide, number][] = [
+      ["left", Math.abs(point.x - node.x)],
+      ["right", Math.abs(point.x - (node.x + node.width))],
+      ["top", Math.abs(point.y - node.y)],
+      ["bottom", Math.abs(point.y - (node.y + heightOf(node)))],
+    ];
+    return distances.sort((a, b) => a[1] - b[1])[0][0];
   };
 
   const zoomAt = useCallback(
@@ -192,7 +212,7 @@ export default function CanvasPage() {
     const padding = 130;
     const bounds = dataRef.current.nodes.reduce(
       (acc, node) => {
-        const height = canvasNodeHeight(node);
+        const height = heightOf(node);
         return {
           minX: Math.min(acc.minX, node.x),
           minY: Math.min(acc.minY, node.y),
@@ -227,7 +247,7 @@ export default function CanvasPage() {
       y: rect.height / 2 - ((bounds.minY + bounds.maxY) / 2) * zoom,
       zoom,
     });
-  }, []);
+  }, [heightOf]);
 
   useEffect(() => {
     const element = canvasRef.current;
@@ -289,7 +309,7 @@ export default function CanvasPage() {
       ) {
         return;
       }
-      if (nodeModal || showNotePicker) return;
+      if (showNotePicker) return;
 
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
@@ -313,7 +333,7 @@ export default function CanvasPage() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [deleteSelection, nodeModal, showNotePicker]);
+  }, [deleteSelection, showNotePicker]);
 
   const startPan = (event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -360,7 +380,7 @@ export default function CanvasPage() {
       const maxY = Math.max(start.y, end.y);
       const matched = dataRef.current.nodes
         .filter((node) => {
-          const height = canvasNodeHeight(node);
+          const height = heightOf(node);
           return (
             node.x < maxX &&
             node.x + node.width > minX &&
@@ -432,7 +452,12 @@ export default function CanvasPage() {
 
     if (tool === "text") {
       event.preventDefault();
-      setNodeModal({ type: "text", x: world.x, y: world.y });
+      const node = createCanvasNode("text", world.x, world.y);
+      commit((current) => ({
+        ...current,
+        nodes: [...current.nodes, node],
+      }));
+      setSelectedIds([node.id]);
       setTool("select");
       return;
     }
@@ -454,8 +479,24 @@ export default function CanvasPage() {
     }
   };
 
-  const openEditor = (node: CanvasNode) => {
-    setNodeModal({ type: node.type, node, x: node.x, y: node.y });
+  const isNearTrash = (clientX: number, clientY: number) => {
+    const rect = trashRef.current?.getBoundingClientRect();
+    if (!rect) return false;
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    return Math.hypot(clientX - centerX, clientY - centerY) < 78;
+  };
+
+  const deleteNodesByIds = (ids: string[]) => {
+    const set = new Set(ids);
+    commit((current) => ({
+      ...current,
+      nodes: current.nodes.filter((node) => !set.has(node.id)),
+      edges: current.edges.filter(
+        (edge) => !set.has(edge.from) && !set.has(edge.to),
+      ),
+    }));
+    setSelectedIds([]);
   };
 
   const handleNodePointerDown = (
@@ -470,7 +511,10 @@ export default function CanvasPage() {
         (item) => item.id === connectingFrom.nodeId,
       );
       if (source && source.id !== node.id) {
-        const targetSide = targetSideFor(node, source);
+        const targetSide = sideFromPoint(
+          node,
+          screenToWorld(event.clientX, event.clientY),
+        );
         commit((current) => {
           const exists = current.edges.some(
             (edge) =>
@@ -513,6 +557,7 @@ export default function CanvasPage() {
 
     setSelectedEdgeId(null);
     setPointerWorld(null);
+    setDraggingNodeIds(nextSelection);
 
     const start = screenToWorld(event.clientX, event.clientY);
     const initial = new Map(
@@ -520,6 +565,7 @@ export default function CanvasPage() {
         .filter((item) => nextSelection.includes(item.id))
         .map((item) => [item.id, { x: item.x, y: item.y }]),
     );
+    let nearTrash = false;
 
     const onMove = (moveEvent: PointerEvent) => {
       const point = screenToWorld(moveEvent.clientX, moveEvent.clientY);
@@ -539,12 +585,20 @@ export default function CanvasPage() {
             : item;
         }),
       }));
+      nearTrash = isNearTrash(moveEvent.clientX, moveEvent.clientY);
+      setTrashNear(nearTrash);
     };
 
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      setSaveError(!saveCanvas(dataRef.current));
+      if (nearTrash) {
+        deleteNodesByIds(nextSelection);
+      } else {
+        setSaveError(!saveCanvas(dataRef.current));
+      }
+      setDraggingNodeIds([]);
+      setTrashNear(false);
     };
 
     window.addEventListener("pointermove", onMove);
@@ -600,34 +654,6 @@ export default function CanvasPage() {
     const centerY = rect ? (rect.height / 2 - current.y) / current.zoom : 300;
     const offset = (dataRef.current.nodes.length % 6) * 18;
     addTemplateAt(type, centerX - 140 + offset, centerY - 100 + offset);
-  };
-
-  const saveNode = (patch: Partial<CanvasNode>) => {
-    if (!nodeModal) return;
-    if (nodeModal.node) {
-      const id = nodeModal.node.id;
-      commit((current) => ({
-        ...current,
-        nodes: current.nodes.map((node) =>
-          node.id === id
-            ? { ...node, ...patch, updatedAt: new Date().toISOString() }
-            : node,
-        ),
-      }));
-    } else {
-      const base = createCanvasNode(nodeModal.type, nodeModal.x, nodeModal.y);
-      const node: CanvasNode = {
-        ...base,
-        ...patch,
-        updatedAt: new Date().toISOString(),
-      };
-      commit((current) => ({
-        ...current,
-        nodes: [...current.nodes, node],
-      }));
-      setSelectedIds([node.id]);
-    }
-    setNodeModal(null);
   };
 
   const addNoteFromLyno = (notebook: Notebook, note: Note) => {
@@ -886,8 +912,10 @@ export default function CanvasPage() {
                 const path = connectionPath(
                   from,
                   sourceSide,
+                  heightOf(from),
                   to,
                   targetSide,
+                  heightOf(to),
                 );
                 const selected = selectedEdgeId === edge.id;
                 return (
@@ -932,6 +960,7 @@ export default function CanvasPage() {
                   d={previewPath(
                     connectingNode,
                     connectingFrom.side,
+                    heightOf(connectingNode),
                     pointerWorld,
                   )}
                   fill="none"
@@ -977,12 +1006,13 @@ export default function CanvasPage() {
                   connectingFrom?.nodeId !== node.id
                 }
                 zoom={viewport.zoom}
+                connecting={Boolean(connectingFrom)}
                 onPointerDown={(event) => handleNodePointerDown(event, node)}
-                onDoubleClick={() => openEditor(node)}
                 onStartConnection={(side) =>
                   startConnection(node.id, side)
                 }
                 onUpdateNode={(patch) => updateNode(node.id, patch)}
+                onMeasure={measureNode}
               />
             ))}
           </div>
@@ -1018,6 +1048,44 @@ export default function CanvasPage() {
               </div>
             </div>
           )}
+
+          <div
+            ref={trashRef}
+            aria-hidden
+            title="Arrastra una tarjeta aquí para eliminarla"
+            className={`pointer-events-none absolute bottom-28 right-6 z-40 grid size-14 place-items-center rounded-2xl border shadow-[0_12px_30px_rgba(28,25,23,0.12)] backdrop-blur transition-all duration-200 ${
+              draggingNodeIds.length > 0
+                ? "translate-y-0 scale-100 opacity-100"
+                : "translate-y-2 scale-90 opacity-35"
+            } ${
+              trashNear
+                ? "border-error-ink/40 bg-error-bg text-error-ink ring-4 ring-error-bg"
+                : "border-border bg-surface/90 text-text-3"
+            }`}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="size-6"
+            >
+              <g
+                className="transition-transform duration-200"
+                style={{
+                  transformOrigin: "5px 6px",
+                  transform: trashNear
+                    ? "rotate(-18deg) translateY(-1px)"
+                    : "none",
+                }}
+              >
+                <path d="M4 7h16M9 7V4h6v3" />
+              </g>
+              <path d="m6 7 1 13h10l1-13M10 11v6M14 11v6" />
+            </svg>
+          </div>
 
           <div
             className="absolute bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-border bg-surface/95 p-1.5 shadow-[0_16px_40px_rgba(28,25,23,0.15)] backdrop-blur"
@@ -1077,15 +1145,6 @@ export default function CanvasPage() {
         </div>
       </div>
 
-      {nodeModal && (
-        <CanvasNodeModal
-          key={`${nodeModal.type}-${nodeModal.node?.id ?? "new"}`}
-          type={nodeModal.type}
-          initial={nodeModal.node}
-          onClose={() => setNodeModal(null)}
-          onSave={saveNode}
-        />
-      )}
       {showNotePicker && (
         <CanvasNotePicker
           onClose={() => setShowNotePicker(false)}
@@ -1148,8 +1207,11 @@ const SIDE_DIRECTIONS: Record<CanvasSide, CanvasPoint> = {
   left: { x: -1, y: 0 },
 };
 
-function sideAnchor(node: CanvasNode, side: CanvasSide): CanvasPoint {
-  const height = canvasNodeHeight(node);
+function sideAnchor(
+  node: CanvasNode,
+  side: CanvasSide,
+  height: number,
+): CanvasPoint {
   switch (side) {
     case "top":
       return { x: node.x + node.width / 2, y: node.y };
@@ -1165,11 +1227,13 @@ function sideAnchor(node: CanvasNode, side: CanvasSide): CanvasPoint {
 function connectionPath(
   from: CanvasNode,
   fromSide: CanvasSide,
+  fromHeight: number,
   to: CanvasNode,
   toSide: CanvasSide,
+  toHeight: number,
 ): string {
-  const start = sideAnchor(from, fromSide);
-  const end = sideAnchor(to, toSide);
+  const start = sideAnchor(from, fromSide, fromHeight);
+  const end = sideAnchor(to, toSide, toHeight);
   const distance = Math.max(
     60,
     Math.hypot(end.x - start.x, end.y - start.y) * 0.32,
@@ -1186,9 +1250,10 @@ function connectionPath(
 function previewPath(
   from: CanvasNode,
   fromSide: CanvasSide,
+  fromHeight: number,
   to: CanvasPoint,
 ): string {
-  const start = sideAnchor(from, fromSide);
+  const start = sideAnchor(from, fromSide, fromHeight);
   const direction = SIDE_DIRECTIONS[fromSide];
   const distance = Math.max(
     60,

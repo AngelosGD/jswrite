@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CanvasNode, CanvasSide } from "@/lib/canvas";
 
 type CanvasNodeCardProps = {
@@ -10,10 +10,11 @@ type CanvasNodeCardProps = {
   selected: boolean;
   isConnectTarget: boolean;
   zoom: number;
+  connecting: boolean;
   onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
-  onDoubleClick: () => void;
   onStartConnection: (side: CanvasSide) => void;
   onUpdateNode: (patch: Partial<CanvasNode>) => void;
+  onMeasure: (nodeId: string, height: number) => void;
 };
 
 const MAX_IMAGE_BYTES = 2.5 * 1024 * 1024;
@@ -78,22 +79,38 @@ export default function CanvasNodeCard({
   selected,
   isConnectTarget,
   zoom,
+  connecting,
   onPointerDown,
-  onDoubleClick,
   onStartConnection,
   onUpdateNode,
+  onMeasure,
 }: CanvasNodeCardProps) {
   const accent = node.color ?? "#3b5bdb";
   const [listEditing, setListEditing] = useState(false);
+  const [noteEditing, setNoteEditing] = useState(false);
+  const [textEditing, setTextEditing] = useState(false);
+  const [linkEditing, setLinkEditing] = useState(false);
   const [urlOpen, setUrlOpen] = useState(false);
   const [urlValue, setUrlValue] = useState("");
   const [resize, setResize] = useState<{ width: number; height?: number } | null>(
     null,
   );
   const fileRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const width = resize?.width ?? node.width;
   const imageHeight = resize?.height ?? node.height ?? 180;
   const isImage = node.type === "image" || node.type === "moodboard";
+
+  useEffect(() => {
+    const element = rootRef.current;
+    if (!element) return;
+
+    const report = () => onMeasure(node.id, element.offsetHeight);
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [node.id, onMeasure]);
 
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -178,19 +195,30 @@ export default function CanvasNodeCard({
 
   const handleDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
     event.stopPropagation();
+    if (connecting) return;
     if (node.type === "list") {
       setListEditing(true);
       return;
     }
-    if (isImage) {
-      fileRef.current?.click();
+    if (node.type === "note") {
+      setNoteEditing(true);
       return;
     }
-    onDoubleClick();
+    if (node.type === "text") {
+      setTextEditing(true);
+      return;
+    }
+    if (node.type === "link") {
+      setLinkEditing(true);
+      return;
+    }
+    if (isImage) fileRef.current?.click();
   };
 
   return (
     <div
+      ref={rootRef}
+      data-node-id={node.id}
       className={`group absolute select-none ${
         node.type === "text"
           ? "rounded-xl border border-transparent bg-transparent"
@@ -206,26 +234,38 @@ export default function CanvasNodeCard({
       onPointerDown={onPointerDown}
       onDoubleClick={handleDoubleClick}
     >
-      <div className="relative overflow-hidden rounded-[inherit]">
+      <div
+        className={`relative overflow-hidden rounded-[inherit] ${
+          connecting ? "pointer-events-none" : ""
+        }`}
+      >
         {node.type === "text" ? (
-          <div
-            className="min-h-10 whitespace-pre-wrap p-2 leading-relaxed"
-            style={{
-              color: node.color ?? "#1c1917",
-              fontSize: node.fontSize ?? 16,
-            }}
-          >
-            {node.content || "Doble clic para editar"}
-          </div>
+          <TextBody
+            node={node}
+            editing={textEditing}
+            onEditingChange={setTextEditing}
+            onUpdateNode={onUpdateNode}
+          />
         ) : (
           <>
             <NodeHeader
               node={node}
               accent={accent}
-              editing={node.type === "list" && listEditing}
+              editing={
+                (node.type === "list" && listEditing) ||
+                (node.type === "note" && noteEditing) ||
+                (node.type === "link" && linkEditing)
+              }
               onUpdateNode={onUpdateNode}
             />
-            {node.type === "list" ? (
+            {node.type === "note" ? (
+              <NoteBody
+                node={node}
+                editing={noteEditing}
+                onEditingChange={setNoteEditing}
+                onUpdateNode={onUpdateNode}
+              />
+            ) : node.type === "list" ? (
               <ListBody
                 node={node}
                 editing={listEditing}
@@ -266,17 +306,13 @@ export default function CanvasNodeCard({
                 }
               />
             ) : node.type === "link" ? (
-              <LinkBody node={node} />
-            ) : (
-              <div className="px-4 py-3.5">
-                <p
-                  className="line-clamp-6 whitespace-pre-wrap leading-relaxed text-text-2"
-                  style={{ fontSize: node.fontSize ?? 12 }}
-                >
-                  {node.content || "Doble clic para editar"}
-                </p>
-              </div>
-            )}
+              <LinkBody
+                node={node}
+                editing={linkEditing}
+                onEditingChange={setLinkEditing}
+                onUpdateNode={onUpdateNode}
+              />
+            ) : null}
           </>
         )}
       </div>
@@ -300,7 +336,7 @@ export default function CanvasNodeCard({
       <ConnectionHandle side="top" selected={selected} onStart={onStartConnection} />
       <ConnectionHandle side="bottom" selected={selected} onStart={onStartConnection} />
 
-      {isImage && (
+      {isImage && !connecting && (
         <button
           type="button"
           aria-label="Redimensionar tarjeta"
@@ -401,10 +437,14 @@ function ListBody({
               .map((item, index) => (
                 <div
                   key={`${node.id}-${index}`}
-                  className="flex items-start gap-2 text-xs leading-relaxed text-text-2"
+                  className="flex items-start gap-2.5 rounded-lg border border-border/70 bg-surface-2/40 px-2.5 py-2 transition hover:border-border hover:bg-surface-2/70"
                 >
-                  <span className="mt-1 size-1.5 shrink-0 rounded-full bg-text-3" />
-                  <span className="line-clamp-2">{item}</span>
+                  <span className="mt-0.5 grid size-3.5 shrink-0 place-items-center rounded-full border border-border-strong bg-surface">
+                    <span className="size-1.5 rounded-full bg-blue-ink/60" />
+                  </span>
+                  <span className="line-clamp-2 text-xs leading-relaxed text-text-2">
+                    {item}
+                  </span>
                 </div>
               ))
           )}
@@ -440,8 +480,13 @@ function ListBody({
       onDoubleClick={(event) => event.stopPropagation()}
     >
       {items.map((item, index) => (
-        <div key={index} className="flex items-center gap-1.5">
-          <span className="size-1.5 shrink-0 rounded-full bg-text-3" />
+        <div
+          key={index}
+          className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-1.5 py-1"
+        >
+          <span className="grid size-3.5 shrink-0 place-items-center rounded-full border border-border-strong bg-surface">
+            <span className="size-1.5 rounded-full bg-blue-ink/60" />
+          </span>
           <input
             autoFocus={index === items.length - 1}
             value={item}
@@ -458,7 +503,7 @@ function ListBody({
                 onAddItem();
               }
             }}
-            className="min-w-0 flex-1 rounded-md border border-border bg-surface px-2 py-1 text-xs text-text outline-none focus:border-border-strong"
+            className="min-w-0 flex-1 border-none bg-transparent px-1 py-1 text-xs text-text outline-none"
             placeholder="Escribe un elemento..."
           />
           <button
@@ -485,6 +530,124 @@ function ListBody({
         >
           + Elemento
         </button>
+        <button
+          type="button"
+          onClick={() => onEditingChange(false)}
+          className="rounded-md bg-surface-2 px-2 py-1 text-[10px] font-medium text-text-2 hover:text-text"
+        >
+          Listo
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function NoteBody({
+  node,
+  editing,
+  onEditingChange,
+  onUpdateNode,
+}: {
+  node: CanvasNode;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+  onUpdateNode: (patch: Partial<CanvasNode>) => void;
+}) {
+  if (!editing) {
+    return (
+      <div className="px-4 py-3.5">
+        <p className="line-clamp-6 whitespace-pre-wrap text-xs leading-relaxed text-text-2">
+          {node.content || "Nota vacía"}
+        </p>
+        <div className="mt-2 flex justify-end border-t border-border/60 pt-2">
+          <button
+            type="button"
+            onClick={() => onEditingChange(true)}
+            onPointerDown={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            className="text-[10px] text-text-3 hover:text-text"
+          >
+            Editar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="px-4 py-3"
+      onPointerDown={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+    >
+      <textarea
+        autoFocus
+        value={node.content ?? ""}
+        onChange={(event) =>
+          onUpdateNode({ content: event.target.value.slice(0, 100) })
+        }
+        rows={4}
+        maxLength={100}
+        placeholder="Escribe una idea corta..."
+        className="w-full resize-none rounded-lg border border-border bg-surface px-2.5 py-2 text-xs text-text outline-none focus:border-border-strong"
+      />
+      <div className="mt-1 flex items-center justify-between">
+        <span className="text-[9px] text-text-3">
+          {(node.content ?? "").length}/100
+        </span>
+        <button
+          type="button"
+          onClick={() => onEditingChange(false)}
+          className="rounded-md bg-surface-2 px-2 py-1 text-[10px] font-medium text-text-2 hover:text-text"
+        >
+          Listo
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TextBody({
+  node,
+  editing,
+  onEditingChange,
+  onUpdateNode,
+}: {
+  node: CanvasNode;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+  onUpdateNode: (patch: Partial<CanvasNode>) => void;
+}) {
+  if (!editing) {
+    return (
+      <div
+        className="min-h-10 whitespace-pre-wrap p-2 leading-relaxed"
+        style={{
+          color: node.color ?? "#1c1917",
+          fontSize: node.fontSize ?? 16,
+        }}
+      >
+        {node.content || "Doble clic para editar"}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="rounded-xl border border-border bg-surface p-2 shadow-sm"
+      onPointerDown={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+    >
+      <textarea
+        autoFocus
+        value={node.content ?? ""}
+        onChange={(event) => onUpdateNode({ content: event.target.value })}
+        rows={3}
+        placeholder="Escribe algo..."
+        className="w-full resize-none bg-transparent text-sm leading-relaxed text-text outline-none"
+        style={{ fontSize: node.fontSize ?? 16 }}
+      />
+      <div className="mt-1 flex justify-end">
         <button
           type="button"
           onClick={() => onEditingChange(false)}
@@ -730,35 +893,137 @@ function UrlRow({
   );
 }
 
-function LinkBody({ node }: { node: CanvasNode }) {
+function LinkBody({
+  node,
+  editing,
+  onEditingChange,
+  onUpdateNode,
+}: {
+  node: CanvasNode;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+  onUpdateNode: (patch: Partial<CanvasNode>) => void;
+}) {
+  const links = node.links ?? [];
+
+  if (!editing) {
+    return (
+      <div
+        className="space-y-1 p-2.5"
+        onPointerDown={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => event.stopPropagation()}
+      >
+        {links.filter((link) => link.url).length === 0 ? (
+          <p className="px-2 py-1 text-xs text-text-3">Sin enlaces</p>
+        ) : (
+          links
+            .filter((link) => link.url)
+            .map((link) => (
+              <a
+                key={link.id}
+                href={normalizeUrl(link.url)}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-2 rounded-lg px-2 py-2 text-xs text-text-2 transition hover:bg-surface-2 hover:text-text"
+              >
+                <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-2 text-text-3">
+                  <LinkIcon className="size-3.5" />
+                </span>
+                <span className="min-w-0 flex-1 truncate">
+                  {link.label || link.url}
+                </span>
+                <span className="text-text-3">↗</span>
+              </a>
+            ))
+        )}
+        <div className="flex justify-end border-t border-border/60 pt-2">
+          <button
+            type="button"
+            onClick={() => onEditingChange(true)}
+            className="text-[10px] text-text-3 hover:text-text"
+          >
+            Editar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      className="space-y-1 p-2.5"
+      className="space-y-2 p-2.5"
       onPointerDown={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
     >
-      {(node.links ?? []).filter((link) => link.url).length === 0 ? (
-        <p className="px-2 py-1 text-xs text-text-3">Sin enlaces</p>
-      ) : (
-        (node.links ?? [])
-          .filter((link) => link.url)
-          .map((link) => (
-            <a
-              key={link.id}
-              href={normalizeUrl(link.url)}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 rounded-lg px-2 py-2 text-xs text-text-2 transition hover:bg-surface-2 hover:text-text"
+      {links.map((link) => (
+        <div key={link.id} className="rounded-lg border border-border p-2">
+          <div className="flex gap-1.5">
+            <input
+              value={link.label}
+              onChange={(event) =>
+                onUpdateNode({
+                  links: links.map((item) =>
+                    item.id === link.id
+                      ? { ...item, label: event.target.value }
+                      : item,
+                  ),
+                })
+              }
+              placeholder="Nombre"
+              className="min-w-0 flex-1 rounded-md border border-border px-2 py-1 text-[10px] outline-none focus:border-border-strong"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateNode({
+                  links: links.filter((item) => item.id !== link.id),
+                })
+              }
+              aria-label="Quitar enlace"
+              className="grid size-6 place-items-center rounded-md text-text-3 hover:bg-surface-2 hover:text-error-ink"
             >
-              <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-2 text-text-3">
-                <LinkIcon className="size-3.5" />
-              </span>
-              <span className="min-w-0 flex-1 truncate">
-                {link.label || link.url}
-              </span>
-              <span className="text-text-3">↗</span>
-            </a>
-          ))
-      )}
+              ×
+            </button>
+          </div>
+          <input
+            value={link.url}
+            onChange={(event) =>
+              onUpdateNode({
+                links: links.map((item) =>
+                  item.id === link.id
+                    ? { ...item, url: event.target.value }
+                    : item,
+                ),
+              })
+            }
+            placeholder="https://..."
+            className="mt-1.5 w-full rounded-md border border-border px-2 py-1 text-[10px] outline-none focus:border-border-strong"
+          />
+        </div>
+      ))}
+      <div className="flex items-center justify-between border-t border-border/60 pt-2">
+        <button
+          type="button"
+          onClick={() =>
+            onUpdateNode({
+              links: [
+                ...links,
+                { id: crypto.randomUUID(), label: "", url: "" },
+              ],
+            })
+          }
+          className="text-[10px] font-medium text-blue-ink hover:underline"
+        >
+          + Enlace
+        </button>
+        <button
+          type="button"
+          onClick={() => onEditingChange(false)}
+          className="rounded-md bg-surface-2 px-2 py-1 text-[10px] font-medium text-text-2 hover:text-text"
+        >
+          Listo
+        </button>
+      </div>
     </div>
   );
 }

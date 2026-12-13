@@ -251,7 +251,7 @@ export default function NotebookHome({
                   {pinned.length}
                 </span>
               </div>
-              <div className="mt-4 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {pinned.map((note) => (
                   <NoteCard
                     key={note.id}
@@ -285,7 +285,7 @@ export default function NotebookHome({
                 Todas las notas están fijadas.
               </p>
             ) : (
-              <div className="mt-4 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {rest.map((note) => (
                   <NoteCard
                     key={note.id}
@@ -317,44 +317,77 @@ function NoteCard({
 }) {
   const tags = getNoteTags(note).slice(0, 2);
   const preview = stripHtml(note.content);
-  const initial = (note.title.trim().charAt(0) || "N").toUpperCase();
 
   return (
-    <div className="group relative flex min-h-[132px] overflow-hidden rounded-xl border border-border bg-surface transition hover:border-border-strong hover:shadow-[0_10px_28px_rgba(28,25,23,0.07)]">
+    <div className="group relative flex min-h-[172px] overflow-hidden rounded-2xl border border-border bg-surface transition duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[0_14px_34px_rgba(28,25,23,0.07)]">
       <button
         type="button"
         onClick={onOpen}
-        className="flex h-full w-full flex-col p-3.5 text-left"
+        className="flex h-full w-full flex-col p-4 text-left"
       >
         <span className="flex items-start gap-3">
           <span
-            className="grid size-9 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
+            className="grid size-10 shrink-0 place-items-center rounded-xl"
             style={{
               backgroundColor: `${color}1a`,
               color,
             }}
           >
-            {initial}
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="size-[18px]"
+            >
+              <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
+              <path d="M14 3v5h5M9 12h6M9 16h4" />
+            </svg>
           </span>
-          <span className="min-w-0 flex-1 pr-7">
-            <span className="block truncate text-[13px] font-semibold text-text">
+
+          <span className="min-w-0 flex-1 pr-8">
+            <span className="block truncate text-sm font-semibold text-text">
               {note.title || "Sin título"}
             </span>
-            <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-text-3">
-              {preview || "Nota vacía"}
+            <span className="mt-1 flex items-center gap-1.5 text-[10px] text-text-3">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="size-3"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+              {formatDate(note.updatedAt)}
+              <span className="text-text-3/40">·</span>
+              <span>{note.type === "quick" ? "Rápida" : "Nota"}</span>
             </span>
           </span>
         </span>
 
-        <span className="mt-auto flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
+        <span className="mt-3 block rounded-xl bg-surface-2/70 px-3 py-2.5">
+          <span className="line-clamp-2 block text-xs leading-relaxed text-text-2/90">
+            {preview || "Nota vacía"}
+          </span>
+        </span>
+
+        <span className="mt-auto flex items-center justify-between gap-2 pt-3">
           <span className="flex min-w-0 flex-wrap gap-1">
             {tags.length === 0 ? (
-              <span className="text-[10px] text-text-3/70">Sin etiquetas</span>
+              <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-text-3">
+                Sin etiquetas
+              </span>
             ) : (
               tags.map((tag) => (
                 <span
                   key={tag.label}
-                  className="rounded-full px-1.5 py-px text-[10px] font-medium"
+                  className="rounded-full px-2 py-0.5 text-[10px] font-medium"
                   style={{
                     backgroundColor: `${tag.color}1a`,
                     color: tag.color,
@@ -365,8 +398,8 @@ function NoteCard({
               ))
             )}
           </span>
-          <span className="flex shrink-0 items-center gap-1 text-[10px] text-text-3">
-            {formatDate(note.updatedAt)}
+          <span className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-blue-ink">
+            Abrir
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -374,7 +407,7 @@ function NoteCard({
               strokeWidth="1.8"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="size-3 transition group-hover:translate-x-0.5 group-hover:text-text-2"
+              className="size-3 transition group-hover:translate-x-0.5"
             >
               <path d="m9 18 6-6-6-6" />
             </svg>
@@ -387,10 +420,10 @@ function NoteCard({
         onClick={onTogglePin}
         aria-label={note.pinned ? "Desfijar nota" : "Fijar nota"}
         title={note.pinned ? "Desfijar" : "Fijar"}
-        className={`absolute right-2.5 top-2.5 grid size-6 place-items-center rounded-md transition hover:bg-surface-2 ${
+        className={`absolute right-3 top-3 grid size-7 place-items-center rounded-full border bg-surface/90 backdrop-blur transition hover:bg-surface-2 ${
           note.pinned
-            ? "text-blue-ink"
-            : "text-text-3 opacity-0 group-hover:opacity-100"
+            ? "border-blue-border text-blue-ink"
+            : "border-border text-text-3 hover:text-text-2"
         }`}
       >
         <svg

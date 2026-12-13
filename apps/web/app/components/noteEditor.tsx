@@ -102,8 +102,14 @@ export default function NoteEditor({
   const [consoleOutput, setConsoleOutput] = useState<string | null>(null);
   const [draggingPanel, setDraggingPanel] = useState<DevPanelId | null>(null);
   const [dragOverPanel, setDragOverPanel] = useState<DevPanelId | null>(null);
+  const [panelWidths, setPanelWidths] = useState<Record<DevPanelId, number>>({
+    notes: 1,
+    code: 1,
+    console: 1,
+  });
   const menuRef = useRef<HTMLDivElement>(null);
   const tagRef = useRef<HTMLDivElement>(null);
+  const panelsRef = useRef<HTMLDivElement>(null);
 
   const tags = getNoteTags(note);
   const comments = note.comments ?? [];
@@ -237,8 +243,64 @@ export default function NoteEditor({
     return text ? text.split(/\s+/).filter(Boolean).length : 0;
   }, [note.content]);
 
-  const panelOrderValue = (id: DevPanelId) =>
-    devMode ? panelOrder.indexOf(id) : undefined;
+  const panelStyle = (id: DevPanelId): React.CSSProperties | undefined =>
+    devMode
+      ? {
+          order: panelOrder.indexOf(id) * 2,
+          flexGrow: panelWidths[id],
+          flexBasis: 0,
+          flexShrink: 1,
+          minWidth: 0,
+        }
+      : undefined;
+
+  const startPanelResize = (
+    index: number,
+    event: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    const left = panelOrder[index];
+    const right = panelOrder[index + 1];
+    const container = panelsRef.current;
+    if (!left || !right || !container) return;
+
+    event.preventDefault();
+    const startX = event.clientX;
+    const leftWidth = panelWidths[left];
+    const rightWidth = panelWidths[right];
+    const totalWeight = panelOrder.reduce(
+      (sum, id) => sum + panelWidths[id],
+      0,
+    );
+    const usableWidth = Math.max(container.clientWidth - 32, 1);
+    const pxPerUnit = usableWidth / totalWeight;
+
+    const onMove = (moveEvent: globalThis.PointerEvent) => {
+      const delta = (moveEvent.clientX - startX) / pxPerUnit;
+      const pairTotal = leftWidth + rightWidth;
+      const nextLeft = Math.min(
+        Math.max(leftWidth + delta, 0.55),
+        pairTotal - 0.55,
+      );
+      const nextRight = pairTotal - nextLeft;
+      setPanelWidths((prev) => ({
+        ...prev,
+        [left]: nextLeft,
+        [right]: nextRight,
+      }));
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
 
   const movePanel = (from: DevPanelId, to: DevPanelId) => {
     if (from === to) return;
@@ -592,14 +654,15 @@ export default function NoteEditor({
         }`}
       >
         <div
+          ref={panelsRef}
           className={`grid min-h-0 gap-3 ${
             devMode
-              ? "xl:h-full xl:grid-cols-3"
+              ? "xl:flex xl:h-full xl:flex-row xl:items-stretch"
               : "lg:h-full lg:grid-cols-[minmax(0,1fr)_340px]"
           }`}
         >
           <section
-            style={{ order: panelOrderValue("notes") }}
+            style={panelStyle("notes")}
             onDragOver={handlePanelDragOver("notes")}
             onDragLeave={handlePanelDragLeave("notes")}
             onDrop={() => handlePanelDrop("notes")}
@@ -887,7 +950,7 @@ export default function NoteEditor({
           {devMode && (
             <>
               <section
-                style={{ order: panelOrderValue("code") }}
+                style={panelStyle("code")}
                 onDragOver={handlePanelDragOver("code")}
                 onDragLeave={handlePanelDragLeave("code")}
                 onDrop={() => handlePanelDrop("code")}
@@ -934,7 +997,7 @@ export default function NoteEditor({
               </section>
 
               <section
-                style={{ order: panelOrderValue("console") }}
+                style={panelStyle("console")}
                 onDragOver={handlePanelDragOver("console")}
                 onDragLeave={handlePanelDragLeave("console")}
                 onDrop={() => handlePanelDrop("console")}
@@ -984,6 +1047,21 @@ export default function NoteEditor({
                   Entorno local · próximamente
                 </div>
               </section>
+
+              {[0, 1].map((index) => (
+                <div
+                  key={index}
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Ajustar paneles"
+                  title="Arrastra para ajustar el ancho"
+                  onPointerDown={(e) => startPanelResize(index, e)}
+                  style={{ order: index * 2 + 1 }}
+                  className="group hidden w-2 shrink-0 cursor-col-resize touch-none items-center justify-center xl:flex"
+                >
+                  <span className="h-full w-px rounded-full bg-border transition group-hover:bg-brand/60 group-active:bg-brand" />
+                </div>
+              ))}
             </>
           )}
         </div>

@@ -13,6 +13,7 @@ import {
   type CanvasNode,
   type CanvasNodeType,
   type CanvasPoint,
+  type CanvasSide,
   type CanvasStroke,
   type CanvasTool,
 } from "@/lib/canvas";
@@ -65,7 +66,10 @@ export default function CanvasPage() {
   const [tool, setTool] = useState<CanvasTool>("select");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
-  const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
+  const [connectingFrom, setConnectingFrom] = useState<{
+    nodeId: string;
+    side: CanvasSide;
+  } | null>(null);
   const [pointerWorld, setPointerWorld] = useState<CanvasPoint | null>(null);
   const [marquee, setMarquee] = useState<{
     start: CanvasPoint;
@@ -91,6 +95,15 @@ export default function CanvasPage() {
   } | null>(null);
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  const saveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
 
   const commit = useCallback((updater: (current: CanvasData) => CanvasData) => {
     const next = updater(dataRef.current);
@@ -124,6 +137,17 @@ export default function CanvasPage() {
       y: (clientY - rect.top - current.y) / current.zoom,
     };
   }, []);
+
+  const targetSideFor = (target: CanvasNode, source: CanvasNode): CanvasSide => {
+    const sourceX = source.x + source.width / 2;
+    const sourceY = source.y + canvasNodeHeight(source) / 2;
+    const targetX = target.x + target.width / 2;
+    const targetY = target.y + canvasNodeHeight(target) / 2;
+    const dx = sourceX - targetX;
+    const dy = sourceY - targetY;
+    if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? "left" : "right";
+    return dy > 0 ? "top" : "bottom";
+  };
 
   const zoomAt = useCallback(
     (nextZoom: number, screenX?: number, screenY?: number) => {
@@ -431,19 +455,28 @@ export default function CanvasPage() {
     if (tool === "hand" || event.button !== 0) return;
 
     if (connectingFrom) {
-      if (connectingFrom !== node.id) {
+      const source = dataRef.current.nodes.find(
+        (item) => item.id === connectingFrom.nodeId,
+      );
+      if (source && source.id !== node.id) {
+        const targetSide = targetSideFor(node, source);
         commit((current) => {
           const exists = current.edges.some(
             (edge) =>
-              (edge.from === connectingFrom && edge.to === node.id) ||
-              (edge.from === node.id && edge.to === connectingFrom),
+              (edge.from === source.id && edge.to === node.id) ||
+              (edge.from === node.id && edge.to === source.id),
           );
           if (exists) return current;
           return {
             ...current,
             edges: [
               ...current.edges,
-              createCanvasEdge(connectingFrom, node.id),
+              createCanvasEdge(
+                source.id,
+                node.id,
+                connectingFrom.side,
+                targetSide,
+              ),
             ],
           };
         });
@@ -507,25 +540,35 @@ export default function CanvasPage() {
     window.addEventListener("pointerup", onUp);
   };
 
-  const startConnection = (nodeId: string) => {
-    if (connectingFrom && connectingFrom !== nodeId) {
+  const startConnection = (nodeId: string, side: CanvasSide) => {
+    if (connectingFrom && connectingFrom.nodeId !== nodeId) {
       commit((current) => {
         const exists = current.edges.some(
           (edge) =>
-            (edge.from === connectingFrom && edge.to === nodeId) ||
-            (edge.from === nodeId && edge.to === connectingFrom),
+            (edge.from === connectingFrom.nodeId && edge.to === nodeId) ||
+            (edge.from === nodeId && edge.to === connectingFrom.nodeId),
         );
         if (exists) return current;
         return {
           ...current,
-          edges: [...current.edges, createCanvasEdge(connectingFrom, nodeId)],
+          edges: [
+            ...current.edges,
+            createCanvasEdge(
+              connectingFrom.nodeId,
+              nodeId,
+              connectingFrom.side,
+              side,
+            ),
+          ],
         };
       });
       setConnectingFrom(null);
       setPointerWorld(null);
       return;
     }
-    setConnectingFrom(nodeId);
+    setConnectingFrom(
+      connectingFrom?.nodeId === nodeId ? null : { nodeId, side },
+    );
     setSelectedEdgeId(null);
   };
 
@@ -602,16 +645,30 @@ export default function CanvasPage() {
     setShowNotePicker(false);
   };
 
-  const updateSelected = (patch: Partial<CanvasNode>) => {
-    if (!selectedNode) return;
-    commit((current) => ({
-      ...current,
-      nodes: current.nodes.map((node) =>
-        node.id === selectedNode.id
+  const updateNode = (nodeId: string, patch: Partial<CanvasNode>) => {
+    const next = {
+      ...dataRef.current,
+      nodes: dataRef.current.nodes.map((node) =>
+        node.id === nodeId
           ? { ...node, ...patch, updatedAt: new Date().toISOString() }
           : node,
       ),
-    }));
+    };
+    dataRef.current = next;
+    setData(next);
+
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      setSaveError(!saveCanvas(dataRef.current));
+      saveTimerRef.current = null;
+    }, 300);
+  };
+
+  const updateSelected = (patch: Partial<CanvasNode>) => {
+    if (!selectedNode) return;
+    updateNode(selectedNode.id, patch);
   };
 
   const setBackground = (background: CanvasBackground) => {
@@ -701,17 +758,8 @@ export default function CanvasPage() {
           }
         : { backgroundColor: "#f1f1ef" };
 
-  const edgePath = (from: CanvasNode, to: CanvasNode) => {
-    const fromX = from.x + from.width;
-    const fromY = from.y + canvasNodeHeight(from) / 2;
-    const toX = to.x;
-    const toY = to.y + canvasNodeHeight(to) / 2;
-    const dx = Math.max(70, Math.abs(toX - fromX) * 0.42);
-    return `M ${fromX} ${fromY} C ${fromX + dx} ${fromY}, ${toX - dx} ${toY}, ${toX} ${toY}`;
-  };
-
   const connectingNode = connectingFrom
-    ? data.nodes.find((node) => node.id === connectingFrom)
+    ? data.nodes.find((node) => node.id === connectingFrom.nodeId)
     : undefined;
 
   return (
@@ -818,7 +866,16 @@ export default function CanvasPage() {
                 const from = data.nodes.find((node) => node.id === edge.from);
                 const to = data.nodes.find((node) => node.id === edge.to);
                 if (!from || !to) return null;
-                const path = edgePath(from, to);
+                const sourceSide =
+                  edge.fromSide ?? targetSideFor(from, to);
+                const targetSide =
+                  edge.toSide ?? targetSideFor(to, from);
+                const path = connectionPath(
+                  from,
+                  sourceSide,
+                  to,
+                  targetSide,
+                );
                 const selected = selectedEdgeId === edge.id;
                 return (
                   <g key={edge.id}>
@@ -857,9 +914,13 @@ export default function CanvasPage() {
                 );
               })}
 
-              {connectingNode && pointerWorld && (
+              {connectingNode && connectingFrom && pointerWorld && (
                 <path
-                  d={previewPath(connectingNode, pointerWorld)}
+                  d={previewPath(
+                    connectingNode,
+                    connectingFrom.side,
+                    pointerWorld,
+                  )}
                   fill="none"
                   stroke="#3b5bdb"
                   strokeWidth="1.5"
@@ -899,11 +960,16 @@ export default function CanvasPage() {
                 node={node}
                 selected={selectedIds.includes(node.id)}
                 isConnectTarget={
-                  Boolean(connectingFrom) && connectingFrom !== node.id
+                  Boolean(connectingFrom) &&
+                  connectingFrom?.nodeId !== node.id
                 }
+                zoom={viewport.zoom}
                 onPointerDown={(event) => handleNodePointerDown(event, node)}
                 onDoubleClick={() => openEditor(node)}
-                onStartConnection={() => startConnection(node.id)}
+                onStartConnection={(side) =>
+                  startConnection(node.id, side)
+                }
+                onUpdateNode={(patch) => updateNode(node.id, patch)}
               />
             ))}
           </div>
@@ -1063,11 +1129,62 @@ function ToolbarButton({
   );
 }
 
-function previewPath(from: CanvasNode, to: CanvasPoint): string {
-  const startX = from.x + from.width;
-  const startY = from.y + canvasNodeHeight(from) / 2;
-  const dx = Math.max(60, Math.abs(to.x - startX) * 0.4);
-  return `M ${startX} ${startY} C ${startX + dx} ${startY}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`;
+const SIDE_DIRECTIONS: Record<CanvasSide, CanvasPoint> = {
+  top: { x: 0, y: -1 },
+  right: { x: 1, y: 0 },
+  bottom: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+};
+
+function sideAnchor(node: CanvasNode, side: CanvasSide): CanvasPoint {
+  const height = canvasNodeHeight(node);
+  switch (side) {
+    case "top":
+      return { x: node.x + node.width / 2, y: node.y };
+    case "right":
+      return { x: node.x + node.width, y: node.y + height / 2 };
+    case "bottom":
+      return { x: node.x + node.width / 2, y: node.y + height };
+    default:
+      return { x: node.x, y: node.y + height / 2 };
+  }
+}
+
+function connectionPath(
+  from: CanvasNode,
+  fromSide: CanvasSide,
+  to: CanvasNode,
+  toSide: CanvasSide,
+): string {
+  const start = sideAnchor(from, fromSide);
+  const end = sideAnchor(to, toSide);
+  const distance = Math.max(
+    60,
+    Math.hypot(end.x - start.x, end.y - start.y) * 0.32,
+  );
+  const startDirection = SIDE_DIRECTIONS[fromSide];
+  const endDirection = SIDE_DIRECTIONS[toSide];
+  return `M ${start.x} ${start.y} C ${
+    start.x + startDirection.x * distance
+  } ${start.y + startDirection.y * distance}, ${
+    end.x + endDirection.x * distance
+  } ${end.y + endDirection.y * distance}, ${end.x} ${end.y}`;
+}
+
+function previewPath(
+  from: CanvasNode,
+  fromSide: CanvasSide,
+  to: CanvasPoint,
+): string {
+  const start = sideAnchor(from, fromSide);
+  const direction = SIDE_DIRECTIONS[fromSide];
+  const distance = Math.max(
+    60,
+    Math.hypot(to.x - start.x, to.y - start.y) * 0.32,
+  );
+  return `M ${start.x} ${start.y} C ${
+    start.x + direction.x * distance
+  } ${start.y + direction.y * distance}, ${to.x} ${to.y}, ${to.x} ${to.y}`;
 }
 
 function pointsToPath(points: CanvasPoint[]): string {

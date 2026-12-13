@@ -310,8 +310,13 @@ export default function NoteEditor({
 
   return (
     <div className="flex h-full flex-col bg-bg">
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-bg/80 px-4 py-3 backdrop-blur-xl sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <header
+        className={`flex shrink-0 items-center justify-between gap-3 border-b border-border bg-bg/80 px-4 backdrop-blur-xl sm:px-6 ${
+          focusMode ? "py-2" : "py-3"
+        }`}
+      >
+        {!focusMode && (
+          <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
             onClick={onClose}
@@ -349,8 +354,13 @@ export default function NoteEditor({
             <span className="truncate text-text-3">{note.title}</span>
           </div>
         </div>
+        )}
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div
+          className={`flex shrink-0 items-center gap-1.5 ${
+            focusMode ? "ml-auto" : ""
+          }`}
+        >
           <button
             type="button"
             onClick={onToggleFocusMode}
@@ -360,7 +370,9 @@ export default function NoteEditor({
             title={
               focusMode ? "Salir de pantalla completa" : "Pantalla completa"
             }
-            className="grid size-9 place-items-center rounded-full border border-border bg-surface text-text-3 transition hover:border-border-strong hover:text-text active:scale-95"
+            className={`grid place-items-center rounded-full border border-border bg-surface text-text-3 transition hover:border-border-strong hover:text-text active:scale-95 ${
+              focusMode ? "size-8" : "size-9"
+            }`}
           >
             {focusMode ? (
               <svg
@@ -389,13 +401,14 @@ export default function NoteEditor({
             )}
           </button>
 
-          <button
-            type="button"
-            disabled
-            aria-label="Nota por voz"
-            title="Nota por voz de hasta 10 s — próximamente"
-            className="relative grid size-9 cursor-not-allowed place-items-center rounded-full border border-border bg-surface text-text-3 opacity-55"
-          >
+          {!focusMode && (
+            <button
+              type="button"
+              disabled
+              aria-label="Nota por voz"
+              title="Nota por voz de hasta 10 s — próximamente"
+              className="relative grid size-9 cursor-not-allowed place-items-center rounded-full border border-border bg-surface text-text-3 opacity-55"
+            >
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -411,14 +424,17 @@ export default function NoteEditor({
             <span className="absolute -right-1 -top-1 rounded-full border border-border bg-surface-2 px-1 text-[8px] font-semibold text-text-3">
               10s
             </span>
-          </button>
+            </button>
+          )}
 
           <button
             type="button"
             onClick={() => onChangeDevMode?.(!devMode)}
             aria-pressed={devMode}
             title="Alternar modo desarrollador"
-            className={`flex h-9 items-center gap-2 rounded-full border px-2.5 text-xs font-medium transition active:scale-[0.98] ${
+            className={`flex items-center rounded-full border text-xs font-medium transition active:scale-[0.98] ${
+              focusMode ? "h-8 gap-1.5 px-2" : "h-9 gap-2 px-2.5"
+            } ${
               devMode
                 ? "border-text bg-text text-white"
                 : "border-border bg-surface text-text-2 hover:border-border-strong hover:text-text"
@@ -435,7 +451,9 @@ export default function NoteEditor({
             >
               <path d="m8 8-4 4 4 4M16 8l4 4-4 4M13 5l-2 14" />
             </svg>
-            <span className="hidden md:inline">Modo dev</span>
+            <span className={focusMode ? "hidden" : "hidden md:inline"}>
+              Modo dev
+            </span>
             <span
               className={`relative h-3.5 w-6 rounded-full transition ${
                 devMode ? "bg-white/25" : "bg-border"
@@ -454,7 +472,9 @@ export default function NoteEditor({
               type="button"
               onClick={() => setShowExportMenu((v) => !v)}
               aria-label="Exportar nota"
-              className="flex h-9 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-medium text-text-2 transition hover:border-border-strong hover:text-text active:scale-[0.98]"
+              className={`flex items-center gap-2 rounded-full border border-border bg-surface text-xs font-medium text-text-2 transition hover:border-border-strong hover:text-text active:scale-[0.98] ${
+                focusMode ? "h-8 px-2.5" : "h-9 px-3"
+              }`}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -467,7 +487,9 @@ export default function NoteEditor({
               >
                 <path d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
               </svg>
-              <span className="hidden sm:inline">Exportar</span>
+              <span className={focusMode ? "hidden" : "hidden sm:inline"}>
+                Exportar
+              </span>
             </button>
 
             {showExportMenu && (
@@ -538,11 +560,12 @@ export default function NoteEditor({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onDelete}
-            aria-label="Eliminar nota"
-            title="Eliminar nota"
+          {!focusMode && (
+            <button
+              type="button"
+              onClick={onDelete}
+              aria-label="Eliminar nota"
+              title="Eliminar nota"
             className="grid size-9 place-items-center rounded-full border border-border bg-surface text-text-3 transition hover:border-error-ink/30 hover:bg-error-bg hover:text-error-ink active:scale-95"
           >
             <svg
@@ -556,7 +579,8 @@ export default function NoteEditor({
             >
               <path d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
             </svg>
-          </button>
+            </button>
+          )}
         </div>
       </header>
 

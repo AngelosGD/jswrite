@@ -1154,11 +1154,10 @@ export default function NotebooksPage() {
                     </span>
                     Plantillas
                   </button>
-                  <button
-                    type="button"
-                    disabled
-                    title="Canvas llegará pronto"
-                    className="flex min-w-0 cursor-not-allowed items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-text-3 opacity-60"
+                  <Link
+                    href="/canvas"
+                    title="Abrir canvas"
+                    className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-text-2 transition hover:bg-surface-2 hover:text-text"
                   >
                     <span className="grid size-5 shrink-0 place-items-center rounded-md bg-rose-bg text-rose-ink">
                       <svg
@@ -1175,7 +1174,7 @@ export default function NotebooksPage() {
                       </svg>
                     </span>
                     Canvas
-                  </button>
+                  </Link>
                 </div>
               )}
             </div>

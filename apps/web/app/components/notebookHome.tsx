@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef, useState } from "react";
+import { motion } from "motion/react";
 import { getNoteTags, type Notebook, type Note } from "@/lib/notebooks";
 
 const stripHtml = (html: string) =>
@@ -26,8 +28,10 @@ export default function NotebookHome({
   onOpenNote,
   onToggleNotePin,
   onOpenSearch,
+  onSelectTag,
   onTogglePin,
   onToggleStar,
+  onReorderNotes,
 }: {
   notebook: Notebook;
   query: string;
@@ -36,22 +40,46 @@ export default function NotebookHome({
   onOpenNote: (noteId: string) => void;
   onToggleNotePin: (noteId: string) => void;
   onOpenSearch: () => void;
+  onSelectTag: (tag: string | null) => void;
   onTogglePin: () => void;
   onToggleStar: () => void;
+  onReorderNotes: (orderedIds: string[]) => void;
 }) {
-  const q = query.trim().toLowerCase();
+  const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const hasCustomOrder = notebook.notes.some(
+    (note) => typeof note.order === "number",
+  );
+  const orderedNotes = [...notebook.notes].sort((a, b) => {
+    if (hasCustomOrder) {
+      const aOrder = a.order ?? Number.MAX_SAFE_INTEGER;
+      const bOrder = b.order ?? Number.MAX_SAFE_INTEGER;
+      if (aOrder !== bOrder) return aOrder - bOrder;
+    }
+    return (
+      Number(b.pinned) - Number(a.pinned) ||
+      b.updatedAt.localeCompare(a.updatedAt)
+    );
+  });
+
+  const q = (search.trim() || query.trim()).toLowerCase();
   const matches = (note: Note) =>
-    (!q || note.title.toLowerCase().includes(q)) &&
+    (!q ||
+      note.title.toLowerCase().includes(q) ||
+      stripHtml(note.content).toLowerCase().includes(q)) &&
+    (!pinnedOnly || note.pinned) &&
     (!activeTag ||
       getNoteTags(note).some(
         (tag) => tag.label.toLowerCase() === activeTag.toLowerCase(),
       ));
 
-  const visible = notebook.notes
-    .filter(matches)
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned));
-  const pinned = visible.filter((note) => note.pinned);
-  const rest = visible.filter((note) => !note.pinned);
+  const visible = orderedNotes.filter(matches);
+  const pinnedCount = notebook.notes.filter((note) => note.pinned).length;
 
   const tags = [
     ...new Map(
@@ -60,6 +88,30 @@ export default function NotebookHome({
         .map((tag) => [tag.label.toLowerCase(), tag]),
     ).values(),
   ];
+
+  const toggleSearch = () => {
+    if (searchOpen) {
+      setSearchOpen(false);
+      setSearch("");
+      return;
+    }
+    setSearchOpen(true);
+    requestAnimationFrame(() => searchRef.current?.focus());
+  };
+
+  const handleNoteDragOver =
+    (targetId: string) => (event: React.DragEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      if (!draggedNoteId || draggedNoteId === targetId) return;
+      const ids = orderedNotes.map((note) => note.id);
+      const from = ids.indexOf(draggedNoteId);
+      const to = ids.indexOf(targetId);
+      if (from < 0 || to < 0) return;
+      const next = [...ids];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      onReorderNotes(next);
+    };
 
   return (
     <div className="mx-auto w-full max-w-6xl px-8 py-10">
@@ -84,7 +136,7 @@ export default function NotebookHome({
             <p className="mt-2 text-sm text-text-2">
               {notebook.notes.length === 0
                 ? "Todavía no hay notas en este stack"
-                : `${notebook.notes.length} nota${notebook.notes.length === 1 ? "" : "s"} · ${pinned.length} fijada${pinned.length === 1 ? "" : "s"}`}
+                : `${notebook.notes.length} nota${notebook.notes.length === 1 ? "" : "s"} · ${pinnedCount} fijada${pinnedCount === 1 ? "" : "s"}`}
             </p>
             {tags.length > 0 && (
               <div className="mt-2.5 flex flex-wrap gap-1">
@@ -228,79 +280,271 @@ export default function NotebookHome({
             stack.
           </span>
         </button>
-      ) : visible.length === 0 ? (
-        <p className="mt-10 rounded-2xl border border-dashed border-border bg-surface-2/40 px-4 py-8 text-center text-sm text-text-3">
-          {query.trim()
-            ? `Sin resultados para “${query.trim()}”`
-            : activeTag
-              ? `Sin notas con #${activeTag}`
-              : "Sin notas"}
-        </p>
       ) : (
-        <>
-          {pinned.length > 0 && (
-            <section className="mt-10">
-              <div className="flex items-end justify-between gap-4">
-                <div>
-                  <h2 className="text-sm font-semibold text-text">Fijadas</h2>
-                  <p className="mt-1 text-xs text-text-3">
-                    Lo que quieres tener siempre a mano
-                  </p>
-                </div>
-                <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-text-3">
-                  {pinned.length}
+        <section className="mt-10">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold text-text">
+                Notas{" "}
+                <span className="text-sm font-normal text-text-3">
+                  ({notebook.notes.length})
                 </span>
-              </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {pinned.map((note) => (
-                  <NoteCard
-                    key={note.id}
-                    note={note}
-                    color={notebook.color}
-                    onOpen={() => onOpenNote(note.id)}
-                    onTogglePin={() => onToggleNotePin(note.id)}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
+              </h2>
 
-          <section className="mt-10">
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <h2 className="text-sm font-semibold text-text">
-                  Todas las notas
-                </h2>
-                <p className="mt-1 text-xs text-text-3">
-                  Ordenadas por las fijadas primero
-                </p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <FilterChip
+                  active={!activeTag && !pinnedOnly}
+                  onClick={() => {
+                    onSelectTag(null);
+                    setPinnedOnly(false);
+                  }}
+                >
+                  Todas
+                </FilterChip>
+                <FilterChip
+                  active={pinnedOnly}
+                  onClick={() => {
+                    setPinnedOnly((value) => !value);
+                    onSelectTag(null);
+                  }}
+                >
+                  Fijadas
+                </FilterChip>
+                {tags.map((tag) => {
+                  const active =
+                    activeTag?.toLowerCase() === tag.label.toLowerCase();
+                  return (
+                    <FilterChip
+                      key={tag.label}
+                      active={active}
+                      onClick={() => {
+                        setPinnedOnly(false);
+                        onSelectTag(active ? null : tag.label);
+                      }}
+                      color={tag.color}
+                    >
+                      #{tag.label}
+                    </FilterChip>
+                  );
+                })}
               </div>
-              <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-text-3">
-                {rest.length}
-              </span>
             </div>
 
-            {rest.length === 0 ? (
-              <p className="mt-4 rounded-2xl border border-dashed border-border bg-surface-2/40 px-4 py-6 text-sm text-text-3">
-                Todas las notas están fijadas.
-              </p>
-            ) : (
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {rest.map((note) => (
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <div
+                className={`flex h-9 items-center overflow-hidden rounded-xl border bg-surface transition-[width] duration-300 ease-out ${
+                  searchOpen
+                    ? "w-56 border-border-strong"
+                    : "w-9 border-border"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={toggleSearch}
+                  aria-label={searchOpen ? "Cerrar búsqueda" : "Buscar notas"}
+                  title={searchOpen ? "Cerrar búsqueda" : "Buscar notas"}
+                  className="grid size-9 shrink-0 place-items-center text-text-3 transition hover:bg-surface-2 hover:text-text"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    className="size-4"
+                  >
+                    <path d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+                  </svg>
+                </button>
+                <input
+                  ref={searchRef}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setSearch("");
+                      setSearchOpen(false);
+                    }
+                  }}
+                  placeholder="Buscar notas..."
+                  className={`min-w-0 flex-1 bg-transparent pr-2 text-sm text-text outline-none placeholder:text-text-3 transition-opacity duration-200 ${
+                    searchOpen
+                      ? "opacity-100"
+                      : "pointer-events-none opacity-0"
+                  }`}
+                />
+              </div>
+
+              <div className="flex items-center rounded-xl border border-border bg-surface p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setView("grid")}
+                  aria-label="Vista de cuadrícula"
+                  title="Vista de cuadrícula"
+                  className={`grid size-8 place-items-center rounded-lg transition ${
+                    view === "grid"
+                      ? "bg-text text-white"
+                      : "text-text-3 hover:bg-surface-2 hover:text-text"
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="size-4"
+                  >
+                    <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setView("list")}
+                  aria-label="Vista de lista"
+                  title="Vista de lista"
+                  className={`grid size-8 place-items-center rounded-lg transition ${
+                    view === "list"
+                      ? "bg-text text-white"
+                      : "text-text-3 hover:bg-surface-2 hover:text-text"
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    className="size-4"
+                  >
+                    <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {visible.length === 0 ? (
+            <p className="mt-5 rounded-2xl border border-dashed border-border bg-surface-2/40 px-4 py-8 text-center text-sm text-text-3">
+              {q
+                ? `Sin resultados para “${search.trim() || query.trim()}”`
+                : activeTag
+                  ? `Sin notas con #${activeTag}`
+                  : pinnedOnly
+                    ? "No hay notas fijadas"
+                    : "Sin notas"}
+            </p>
+          ) : view === "grid" ? (
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {visible.map((note) => (
+                <motion.div
+                  key={note.id}
+                  layout
+                  draggable
+                  onDragStartCapture={(event) => {
+                    setDraggedNoteId(note.id);
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", note.id);
+                  }}
+                  onDragOver={handleNoteDragOver(note.id)}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    setDraggedNoteId(null);
+                  }}
+                  onDragEndCapture={() => setDraggedNoteId(null)}
+                  transition={{ type: "spring", stiffness: 450, damping: 38 }}
+                  className={`h-full min-w-0 cursor-grab active:cursor-grabbing ${
+                    draggedNoteId === note.id ? "opacity-40" : ""
+                  }`}
+                >
                   <NoteCard
-                    key={note.id}
                     note={note}
                     color={notebook.color}
                     onOpen={() => onOpenNote(note.id)}
                     onTogglePin={() => onToggleNotePin(note.id)}
                   />
-                ))}
-              </div>
-            )}
-          </section>
-        </>
+                </motion.div>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-5 flex flex-col gap-2">
+              {visible.map((note) => (
+                <motion.div
+                  key={note.id}
+                  layout
+                  draggable
+                  onDragStartCapture={(event) => {
+                    setDraggedNoteId(note.id);
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", note.id);
+                  }}
+                  onDragOver={handleNoteDragOver(note.id)}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    setDraggedNoteId(null);
+                  }}
+                  onDragEndCapture={() => setDraggedNoteId(null)}
+                  transition={{ type: "spring", stiffness: 450, damping: 38 }}
+                  className={`min-w-0 cursor-grab active:cursor-grabbing ${
+                    draggedNoteId === note.id ? "opacity-40" : ""
+                  }`}
+                >
+                  <NoteRow
+                    note={note}
+                    color={notebook.color}
+                    onOpen={() => onOpenNote(note.id)}
+                    onTogglePin={() => onToggleNotePin(note.id)}
+                  />
+                </motion.div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </div>
+  );
+}
+
+function FilterChip({
+  active,
+  color,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  color?: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  const style =
+    color === undefined
+      ? undefined
+      : active
+        ? { backgroundColor: color, borderColor: color, color: "#fff" }
+        : {
+            backgroundColor: `${color}1a`,
+            borderColor: `${color}33`,
+            color,
+          };
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition active:scale-95 ${
+        active && color === undefined
+          ? "border-text bg-text text-white"
+          : "border-border bg-surface text-text-2 hover:border-border-strong hover:text-text"
+      }`}
+      style={style}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -319,7 +563,7 @@ function NoteCard({
   const preview = stripHtml(note.content);
 
   return (
-    <div className="group relative flex min-h-[172px] overflow-hidden rounded-2xl border border-border bg-surface transition duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[0_14px_34px_rgba(28,25,23,0.07)]">
+    <div className="group relative flex h-full min-h-[172px] overflow-hidden rounded-2xl border border-border bg-surface transition duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[0_14px_34px_rgba(28,25,23,0.07)]">
       <button
         type="button"
         onClick={onOpen}
@@ -421,6 +665,134 @@ function NoteCard({
         aria-label={note.pinned ? "Desfijar nota" : "Fijar nota"}
         title={note.pinned ? "Desfijar" : "Fijar"}
         className={`absolute right-3 top-3 grid size-7 place-items-center rounded-full border bg-surface/90 backdrop-blur transition hover:bg-surface-2 ${
+          note.pinned
+            ? "border-blue-border text-blue-ink"
+            : "border-border text-text-3 hover:text-text-2"
+        }`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="size-3.5"
+        >
+          <path d="M9 3h6l-.75 5.25L18 12v2H6v-2l3.75-3.75L9 3Z" />
+          <path d="M12 14v7" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+function NoteRow({
+  note,
+  color,
+  onOpen,
+  onTogglePin,
+}: {
+  note: Note;
+  color: string;
+  onOpen: () => void;
+  onTogglePin: () => void;
+}) {
+  const tags = getNoteTags(note).slice(0, 3);
+  const preview = stripHtml(note.content);
+
+  return (
+    <div className="group relative flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 transition hover:border-border-strong hover:shadow-[0_8px_22px_rgba(28,25,23,0.05)]">
+      <span
+        className="grid size-9 shrink-0 place-items-center rounded-xl"
+        style={{ backgroundColor: `${color}1a`, color }}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="size-4"
+        >
+          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
+          <path d="M14 3v5h5M9 12h6M9 16h4" />
+        </svg>
+      </span>
+
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className="truncate text-sm font-semibold text-text">
+              {note.title || "Sin título"}
+            </span>
+            {note.pinned && (
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="size-3 shrink-0 text-blue-ink"
+              >
+                <path d="M9 3h6l-.75 5.25L18 12v2H6v-2l3.75-3.75L9 3Z" />
+                <path d="M12 14v7" />
+              </svg>
+            )}
+          </span>
+          <span className="mt-0.5 block truncate text-xs text-text-3">
+            {preview || "Nota vacía"}
+          </span>
+        </span>
+
+        <span className="hidden shrink-0 items-center gap-1 md:flex">
+          {tags.length === 0 ? (
+            <span className="text-[10px] text-text-3/70">Sin etiquetas</span>
+          ) : (
+            tags.map((tag) => (
+              <span
+                key={tag.label}
+                className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: `${tag.color}1a`,
+                  color: tag.color,
+                }}
+              >
+                #{tag.label}
+              </span>
+            ))
+          )}
+        </span>
+
+        <span className="shrink-0 text-[10px] text-text-3">
+          {formatDate(note.updatedAt)}
+        </span>
+
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="size-3.5 shrink-0 text-text-3"
+        >
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        onClick={onTogglePin}
+        aria-label={note.pinned ? "Desfijar nota" : "Fijar nota"}
+        title={note.pinned ? "Desfijar" : "Fijar"}
+        className={`grid size-7 shrink-0 place-items-center rounded-full border transition hover:bg-surface-2 ${
           note.pinned
             ? "border-blue-border text-blue-ink"
             : "border-border text-text-3 hover:text-text-2"

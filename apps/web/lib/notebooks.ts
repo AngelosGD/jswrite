@@ -36,6 +36,7 @@ export type Note = {
   title: string;
   content: string;
   pinned: boolean;
+  order?: number;
   type?: "quick";
   tags?: Tag[];
   devMode?: boolean;
@@ -291,6 +292,26 @@ export function deleteNote(
     n.id !== notebookId
       ? n
       : { ...n, notes: n.notes.filter((note) => note.id !== noteId) },
+  );
+}
+
+export function reorderNotes(
+  notebooks: Notebook[],
+  notebookId: string,
+  orderedIds: string[],
+): Notebook[] {
+  const positions = new Map(orderedIds.map((id, index) => [id, index]));
+  return notebooks.map((notebook) =>
+    notebook.id !== notebookId
+      ? notebook
+      : {
+          ...notebook,
+          notes: notebook.notes.map((note) =>
+            positions.has(note.id)
+              ? { ...note, order: positions.get(note.id) }
+              : note,
+          ),
+        },
   );
 }
 

@@ -6,6 +6,7 @@ import {
   updaetNote,
   deleteNotebook,
   reorderNotebooks,
+  reorderNotes,
   saveNotebooks,
   deleteNote,
   updateNotebook,
@@ -433,6 +434,10 @@ export default function NotebooksPage() {
 
   function handleReorderStacks(orderedIds: string[]) {
     saveNotebooks(reorderNotebooks(notebooks, orderedIds));
+  }
+
+  function handleReorderNotes(notebookId: string, orderedIds: string[]) {
+    saveNotebooks(reorderNotes(notebooks, notebookId, orderedIds));
   }
 
   // todo: funcion para eliminar la nota
@@ -1764,8 +1769,12 @@ export default function NotebooksPage() {
                   handleToggleNotePin(openNb.id, noteId)
                 }
                 onOpenSearch={() => setShowSearch(true)}
+                onSelectTag={setActiveTag}
                 onTogglePin={() => handleTogglePin(openNb.id)}
                 onToggleStar={() => handleToggleStar(openNb.id)}
+                onReorderNotes={(orderedIds) =>
+                  handleReorderNotes(openNb.id, orderedIds)
+                }
               />
             );
           })()

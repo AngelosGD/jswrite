@@ -107,6 +107,7 @@ export default function NoteEditor({
     code: 1,
     console: 1,
   });
+  const [resizingPanels, setResizingPanels] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const tagRef = useRef<HTMLDivElement>(null);
   const panelsRef = useRef<HTMLDivElement>(null);
@@ -292,12 +293,10 @@ export default function NoteEditor({
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
+      setResizingPanels(false);
     };
 
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
+    setResizingPanels(true);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   };
@@ -1066,6 +1065,10 @@ export default function NoteEditor({
           )}
         </div>
       </div>
+
+      {resizingPanels && (
+        <div className="fixed inset-0 z-[100] cursor-col-resize select-none" />
+      )}
     </div>
   );
 }

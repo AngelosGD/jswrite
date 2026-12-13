@@ -48,8 +48,16 @@ function readImageFile(file: File): Promise<string> {
   });
 }
 
+const createEmptyCanvas = (): CanvasData => ({
+  version: 1,
+  nodes: [],
+  edges: [],
+  strokes: [],
+  settings: { background: "plain" },
+});
+
 export default function CanvasPage() {
-  const [data, setData] = useState<CanvasData>(() => loadCanvas());
+  const [data, setData] = useState<CanvasData>(createEmptyCanvas);
   const dataRef = useRef(data);
 
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
@@ -84,15 +92,18 @@ export default function CanvasPage() {
   } | null>(null);
   const [showNotePicker, setShowNotePicker] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  const [autoAddDrops, setAutoAddDrops] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return window.localStorage.getItem(DROP_IMAGES_KEY) === "1";
-  });
   const [pendingDrop, setPendingDrop] = useState<{
     x: number;
     y: number;
     images: { src: string; name: string }[];
   } | null>(null);
+
+  useEffect(() => {
+    const loaded = loadCanvas();
+    dataRef.current = loaded;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setData(loaded);
+  }, []);
 
   const canvasRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -732,7 +743,9 @@ export default function CanvasPage() {
     if (images.length === 0) return;
 
     const point = screenToWorld(event.clientX, event.clientY);
-    if (autoAddDrops) {
+    const autoAdd =
+      window.localStorage.getItem(DROP_IMAGES_KEY) === "1";
+    if (autoAdd) {
       addDroppedImages(images, point.x, point.y);
     } else {
       setPendingDrop({ x: point.x, y: point.y, images });
@@ -1085,7 +1098,6 @@ export default function CanvasPage() {
           onCancel={() => setPendingDrop(null)}
           onAdd={(remember) => {
             if (remember) {
-              setAutoAddDrops(true);
               window.localStorage.setItem(DROP_IMAGES_KEY, "1");
             }
             addDroppedImages(

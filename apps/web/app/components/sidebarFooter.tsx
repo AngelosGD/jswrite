@@ -30,7 +30,7 @@ const NEWS = [
 export default function SidebarFooter({
   onOpenSearch,
 }: {
-  onOpenSearch: () => void;
+  onOpenSearch?: () => void;
 }) {
   const [showNews, setShowNews] = useState(false);
 
@@ -82,9 +82,10 @@ export default function SidebarFooter({
           <button
             type="button"
             onClick={onOpenSearch}
-            title="Buscar notas (/)"
+            disabled={!onOpenSearch}
+            title={onOpenSearch ? "Buscar notas (/)" : "Buscar en el canvas (próximamente)"}
             aria-label="Buscar notas"
-            className="grid size-8 place-items-center rounded-lg text-text-3 transition hover:bg-surface-2 hover:text-text"
+            className="grid size-8 place-items-center rounded-lg text-text-3 transition hover:bg-surface-2 hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
           >
             <svg
               viewBox="0 0 24 24"

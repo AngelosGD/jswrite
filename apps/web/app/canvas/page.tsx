@@ -10,6 +10,7 @@ import {
   saveCanvas,
   type CanvasBackground,
   type CanvasData,
+  type CanvasEdge,
   type CanvasNode,
   type CanvasNodeType,
   type CanvasPoint,
@@ -151,6 +152,10 @@ export default function CanvasPage() {
     (node: CanvasNode) => nodeHeights[node.id] ?? canvasNodeHeight(node),
     [nodeHeights],
   );
+
+  const selectedEdge = selectedEdgeId
+    ? data.edges.find((edge) => edge.id === selectedEdgeId)
+    : undefined;
 
   const targetSideFor = (target: CanvasNode, source: CanvasNode): CanvasSide => {
     const sourceX = source.x + source.width / 2;
@@ -697,6 +702,25 @@ export default function CanvasPage() {
     }, 300);
   };
 
+  const updateEdge = (patch: Partial<CanvasEdge>) => {
+    if (!selectedEdgeId) return;
+    commit((current) => ({
+      ...current,
+      edges: current.edges.map((edge) =>
+        edge.id === selectedEdgeId ? { ...edge, ...patch } : edge,
+      ),
+    }));
+  };
+
+  const deleteEdge = () => {
+    if (!selectedEdgeId) return;
+    commit((current) => ({
+      ...current,
+      edges: current.edges.filter((edge) => edge.id !== selectedEdgeId),
+    }));
+    setSelectedEdgeId(null);
+  };
+
   const setBackground = (background: CanvasBackground) => {
     commit((current) => ({
       ...current,
@@ -839,6 +863,10 @@ export default function CanvasPage() {
           onBackgroundChange={setBackground}
           onAddTemplate={openTemplate}
           onImportNote={() => setShowNotePicker(true)}
+          selectedEdge={selectedEdge}
+          onUpdateEdge={updateEdge}
+          onDeleteEdge={deleteEdge}
+          onCloseEdge={() => setSelectedEdgeId(null)}
         />
 
         <div
@@ -873,17 +901,38 @@ export default function CanvasPage() {
               height="1"
             >
               <defs>
-                <marker
-                  id="canvas-arrow"
-                  viewBox="0 0 10 10"
-                  refX="9"
-                  refY="5"
-                  markerWidth="5"
-                  markerHeight="5"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#8b8b86" />
-                </marker>
+                {data.edges.map((edge) => {
+                  const shape = edge.endShape ?? "arrow";
+                  if (shape === "none") return null;
+                  return (
+                    <marker
+                      key={edge.id}
+                      id={`edge-end-${edge.id}`}
+                      viewBox="0 0 10 10"
+                      refX={shape === "arrow" ? 9 : 5}
+                      refY="5"
+                      markerWidth="10"
+                      markerHeight="10"
+                      markerUnits="userSpaceOnUse"
+                      orient="auto-start-reverse"
+                    >
+                      {shape === "arrow" ? (
+                        <path d="M 0 0 L 10 5 L 0 10 z" fill={edge.color} />
+                      ) : shape === "circle" ? (
+                        <circle cx="5" cy="5" r="3.5" fill={edge.color} />
+                      ) : (
+                        <rect
+                          x="1.5"
+                          y="1.5"
+                          width="7"
+                          height="7"
+                          rx="1"
+                          fill={edge.color}
+                        />
+                      )}
+                    </marker>
+                  );
+                })}
               </defs>
 
               {data.edges.map((edge) => {
@@ -903,6 +952,12 @@ export default function CanvasPage() {
                   heightOf(to),
                 );
                 const selected = selectedEdgeId === edge.id;
+                const strokeDasharray =
+                  edge.style === "solid"
+                    ? undefined
+                    : edge.style === "dotted"
+                      ? "1.5 5"
+                      : "7 5";
                 return (
                   <g key={edge.id}>
                     <path
@@ -910,8 +965,13 @@ export default function CanvasPage() {
                       fill="none"
                       stroke={selected ? "#3b5bdb" : edge.color}
                       strokeWidth={selected ? 2.2 : 1.5}
-                      strokeDasharray="6 6"
-                      markerEnd="url(#canvas-arrow)"
+                      strokeDasharray={strokeDasharray}
+                      strokeLinecap="round"
+                      markerEnd={
+                        (edge.endShape ?? "arrow") === "none"
+                          ? undefined
+                          : `url(#edge-end-${edge.id})`
+                      }
                       vectorEffect="non-scaling-stroke"
                     />
                     <path
@@ -925,15 +985,6 @@ export default function CanvasPage() {
                         setSelectedIds([]);
                         setConnectingFrom(null);
                         setSelectedEdgeId(edge.id);
-                      }}
-                      onDoubleClick={(event) => {
-                        event.stopPropagation();
-                        commit((current) => ({
-                          ...current,
-                          edges: current.edges.filter(
-                            (item) => item.id !== edge.id,
-                          ),
-                        }));
                       }}
                     />
                   </g>

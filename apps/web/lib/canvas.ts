@@ -5,6 +5,8 @@ export type CanvasTool = "select" | "hand" | "pen" | "text";
 export type CanvasBackground = "plain" | "dots" | "grid";
 
 export type CanvasSide = "top" | "right" | "bottom" | "left";
+export type CanvasLineStyle = "solid" | "dashed" | "dotted";
+export type CanvasEndShape = "none" | "arrow" | "circle" | "square";
 
 export type CanvasNodeType =
   | "note"
@@ -49,6 +51,8 @@ export type CanvasEdge = {
   fromSide?: CanvasSide;
   toSide?: CanvasSide;
   color: string;
+  style?: CanvasLineStyle;
+  endShape?: CanvasEndShape;
 };
 
 export type CanvasPoint = {
@@ -164,6 +168,8 @@ export function createCanvasEdge(
   to: string,
   fromSide: CanvasSide = "right",
   toSide: CanvasSide = "left",
+  style: CanvasLineStyle = "dashed",
+  endShape: CanvasEndShape = "arrow",
 ): CanvasEdge {
   return {
     id: crypto.randomUUID(),
@@ -172,6 +178,8 @@ export function createCanvasEdge(
     fromSide,
     toSide,
     color: "#8b8b86",
+    style,
+    endShape,
   };
 }
 

@@ -389,7 +389,7 @@ export default function DashboardHome({
                 }}
                 onDragEndCapture={() => setDraggedStackId(null)}
                 transition={{ type: "spring", stiffness: 450, damping: 38 }}
-                className={`h-full min-w-0 cursor-grab active:cursor-grabbing ${
+                className={`drag-cursor h-full min-w-0 ${
                   draggedStackId === notebook.id
                     ? "opacity-40"
                     : "opacity-100"

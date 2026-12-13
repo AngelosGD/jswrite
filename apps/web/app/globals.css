@@ -235,3 +235,16 @@ body {
 .animate-disintegrate {
   animation: disintegrate 0.35s ease-out forwards;
 }
+
+/* cursor negro para arrastrar stacks */
+.drag-cursor {
+  cursor: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0Ij48ZyBmaWxsPSJub25lIiBzdHJva2U9ImJsYWNrIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEyIDN2MThNMyAxMmgxOE0xMiAzbC0zIDNNMTIgM2wzIDNNMTIgMjFsLTMtM00xMiAyMWwzLTNNMyAxMmwzLTNNMyAxMmwzIDNNMjEgMTJsLTMtM00yMSAxMmwtMyAzIi8+PC9nPjwvc3ZnPg==")
+      12 12,
+    move;
+}
+
+.drag-cursor:active {
+  cursor: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0Ij48ZyBmaWxsPSJub25lIiBzdHJva2U9ImJsYWNrIiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNMTIgM3YxOE0zIDEyaDE4TTEyIDNsLTMgM00xMiAzbDMgM00xMiAyMWwtMy0zTTEyIDIxbDMtM00zIDEybDMtM00zIDEybDMgM00yMSAxMmwtMy0zTTIxIDEybC0zIDMiLz48L2c+PC9zdmc+")
+      12 12,
+    grabbing;
+}

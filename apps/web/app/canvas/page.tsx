@@ -21,6 +21,7 @@ import CanvasSidebar from "@/app/components/canvasSidebar";
 import CanvasNodeCard from "@/app/components/canvasNodeCard";
 import CanvasNodeModal from "@/app/components/canvasNodeModal";
 import CanvasNotePicker from "@/app/components/canvasNotePicker";
+import CanvasImageDropModal from "@/app/components/canvasImageDropModal";
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.5;
@@ -33,6 +34,18 @@ const stripHtml = (html: string) =>
     .replace(/&nbsp;/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+const DROP_IMAGES_KEY = "lyno.canvas.autoAddDroppedImages";
+const MAX_DROP_IMAGE_BYTES = 2.5 * 1024 * 1024;
+
+function readImageFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error("No se pudo leer la imagen"));
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function CanvasPage() {
   const [data, setData] = useState<CanvasData>(() => loadCanvas());
@@ -67,6 +80,15 @@ export default function CanvasPage() {
   } | null>(null);
   const [showNotePicker, setShowNotePicker] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [autoAddDrops, setAutoAddDrops] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return window.localStorage.getItem(DROP_IMAGES_KEY) === "1";
+  });
+  const [pendingDrop, setPendingDrop] = useState<{
+    x: number;
+    y: number;
+    images: { src: string; name: string }[];
+  } | null>(null);
 
   const canvasRef = useRef<HTMLDivElement>(null);
 
@@ -507,21 +529,23 @@ export default function CanvasPage() {
     setSelectedEdgeId(null);
   };
 
+  const addTemplateAt = (type: CanvasNodeType, x: number, y: number) => {
+    const node = createCanvasNode(type, x, y);
+    commit((current) => ({
+      ...current,
+      nodes: [...current.nodes, node],
+    }));
+    setSelectedIds([node.id]);
+    setSelectedEdgeId(null);
+  };
+
   const openTemplate = (type: CanvasNodeType) => {
     const rect = getCanvasRect();
     const current = viewportRef.current;
-    const centerX = rect
-      ? (rect.width / 2 - current.x) / current.zoom
-      : 400;
-    const centerY = rect
-      ? (rect.height / 2 - current.y) / current.zoom
-      : 300;
+    const centerX = rect ? (rect.width / 2 - current.x) / current.zoom : 400;
+    const centerY = rect ? (rect.height / 2 - current.y) / current.zoom : 300;
     const offset = (dataRef.current.nodes.length % 6) * 18;
-    setNodeModal({
-      type,
-      x: centerX - 140 + offset,
-      y: centerY - 100 + offset,
-    });
+    addTemplateAt(type, centerX - 140 + offset, centerY - 100 + offset);
   };
 
   const saveNode = (patch: Partial<CanvasNode>) => {
@@ -597,10 +621,71 @@ export default function CanvasPage() {
     }));
   };
 
+  const addDroppedImages = (
+    images: { src: string; name: string }[],
+    x: number,
+    y: number,
+  ) => {
+    const nodes = images.map((image, index) => {
+      const node = createCanvasNode("image", x + index * 28, y + index * 28);
+      return {
+        ...node,
+        title: image.name || "Imagen",
+        images: [image.src],
+      };
+    });
+    commit((current) => ({
+      ...current,
+      nodes: [...current.nodes, ...nodes],
+    }));
+    setSelectedIds(nodes.map((node) => node.id));
+  };
+
+  const handleCanvasDrop = async (
+    event: React.DragEvent<HTMLDivElement>,
+  ) => {
+    event.preventDefault();
+
+    const templateType = event.dataTransfer.getData(
+      "application/x-lyno-canvas-template",
+    ) as CanvasNodeType;
+    if (templateType) {
+      const point = screenToWorld(event.clientX, event.clientY);
+      addTemplateAt(templateType, point.x - 140, point.y - 50);
+      return;
+    }
+
+    const files = Array.from(event.dataTransfer.files).filter((file) =>
+      file.type.startsWith("image/"),
+    );
+    if (files.length === 0) return;
+
+    const images: { src: string; name: string }[] = [];
+    for (const file of files.slice(0, 8)) {
+      if (file.size > MAX_DROP_IMAGE_BYTES) continue;
+      try {
+        images.push({
+          src: await readImageFile(file),
+          name: file.name.replace(/\.[^.]+$/, ""),
+        });
+      } catch {
+        // Ignora imágenes que el navegador no pueda leer.
+      }
+    }
+    if (images.length === 0) return;
+
+    const point = screenToWorld(event.clientX, event.clientY);
+    if (autoAddDrops) {
+      addDroppedImages(images, point.x, point.y);
+    } else {
+      setPendingDrop({ x: point.x, y: point.y, images });
+    }
+  };
+
   const backgroundStyle: React.CSSProperties =
     data.settings.background === "dots"
       ? {
-          backgroundColor: "#ffffff",
+          backgroundColor: "#f1f1ef",
           backgroundImage:
             "radial-gradient(circle, #d6d3d1 1px, transparent 1.2px)",
           backgroundSize: `${24 * viewport.zoom}px ${24 * viewport.zoom}px`,
@@ -608,13 +693,13 @@ export default function CanvasPage() {
         }
       : data.settings.background === "grid"
         ? {
-            backgroundColor: "#ffffff",
+            backgroundColor: "#f1f1ef",
             backgroundImage:
-              "linear-gradient(#eeeceb 1px, transparent 1px), linear-gradient(90deg, #eeeceb 1px, transparent 1px)",
+              "linear-gradient(#e4e2df 1px, transparent 1px), linear-gradient(90deg, #e4e2df 1px, transparent 1px)",
             backgroundSize: `${28 * viewport.zoom}px ${28 * viewport.zoom}px`,
             backgroundPosition: `${viewport.x}px ${viewport.y}px`,
           }
-        : { backgroundColor: "#ffffff" };
+        : { backgroundColor: "#f1f1ef" };
 
   const edgePath = (from: CanvasNode, to: CanvasNode) => {
     const fromX = from.x + from.width;
@@ -674,8 +759,6 @@ export default function CanvasPage() {
 
       <div className="flex min-h-0 flex-1">
         <CanvasSidebar
-          tool={tool}
-          onToolChange={setTool}
           background={data.settings.background}
           onBackgroundChange={setBackground}
           selectedNode={selectedNode}
@@ -698,6 +781,13 @@ export default function CanvasPage() {
           style={backgroundStyle}
           onPointerDown={handleCanvasPointerDown}
           onPointerMove={handleCanvasPointerMove}
+          onDragOver={(event) => {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "copy";
+          }}
+          onDrop={(event) => {
+            void handleCanvasDrop(event);
+          }}
         >
           <div
             className="absolute left-0 top-0 origin-top-left"
@@ -921,6 +1011,24 @@ export default function CanvasPage() {
         <CanvasNotePicker
           onClose={() => setShowNotePicker(false)}
           onSelect={addNoteFromLyno}
+        />
+      )}
+      {pendingDrop && (
+        <CanvasImageDropModal
+          images={pendingDrop.images}
+          onCancel={() => setPendingDrop(null)}
+          onAdd={(remember) => {
+            if (remember) {
+              setAutoAddDrops(true);
+              window.localStorage.setItem(DROP_IMAGES_KEY, "1");
+            }
+            addDroppedImages(
+              pendingDrop.images,
+              pendingDrop.x,
+              pendingDrop.y,
+            );
+            setPendingDrop(null);
+          }}
         />
       )}
     </div>

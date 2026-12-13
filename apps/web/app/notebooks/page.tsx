@@ -105,6 +105,8 @@ export default function NotebooksPage() {
   const [showHomeActions, setShowHomeActions] = useState(true);
   const [showStacksSection, setShowStacksSection] = useState(true);
   const [focusMode, setFocusMode] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(288);
 
   // ? todas las etiquetas existentes (notebooks + rápidas), sin duplicados
   const allTags = useMemo(() => {
@@ -498,10 +500,80 @@ export default function NotebooksPage() {
     );
   }
 
+  function startSidebarResize(event: React.PointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = sidebarWidth;
+
+    const onMove = (moveEvent: globalThis.PointerEvent) => {
+      const next = Math.min(
+        440,
+        Math.max(232, startWidth + moveEvent.clientX - startX),
+      );
+      setSidebarWidth(next);
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }
+
   return (
     <div className="flex h-screen bg-bg">
       {!focusMode && (
-        <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-surface/70 p-4 backdrop-blur-xl">
+        <aside
+          style={{ width: sidebarCollapsed ? 56 : sidebarWidth }}
+          className={`relative flex shrink-0 flex-col overflow-hidden border-r border-border bg-surface/70 backdrop-blur-xl ${
+            sidebarCollapsed ? "p-2" : "p-4"
+          }`}
+        >
+          {sidebarCollapsed ? (
+            <div className="flex h-full flex-col items-center gap-3 pt-1">
+              <Link
+                href="/"
+                className="grid size-9 place-items-center"
+                aria-label="Volver al inicio"
+              >
+                <Image
+                  src="/icon.svg"
+                  alt="Lyno"
+                  width={28}
+                  height={28}
+                  priority
+                  className="size-7 rounded-lg"
+                />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(false)}
+                aria-label="Mostrar barra lateral"
+                title="Mostrar barra lateral"
+                className="grid size-8 place-items-center rounded-lg border border-border text-text-3 transition hover:border-border-strong hover:bg-surface-2 hover:text-text"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="size-4"
+                >
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <path d="M9 4v16M13 9l3 3-3 3" />
+                </svg>
+              </button>
+            </div>
+          ) : (
+            <>
         {openNotebookId ? (
           (() => {
             const openNb = notebooks.find((n) => n.id === openNotebookId);
@@ -527,11 +599,12 @@ export default function NotebooksPage() {
                       <span className="text-purple-ink">.</span>
                     </span>
                   </Link>
-                  <button
-                    onClick={() => setShowNotebookModal(true)}
-                    className="grid size-8 place-items-center rounded-full border border-border text-text-3 transition hover:border-border-strong hover:bg-surface-2 hover:text-text active:scale-95"
-                    aria-label="Nuevo notebook"
-                  >
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => setShowNotebookModal(true)}
+                      className="grid size-8 place-items-center rounded-full border border-border text-text-3 transition hover:border-border-strong hover:bg-surface-2 hover:text-text active:scale-95"
+                      aria-label="Nuevo notebook"
+                    >
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       fill="none"
@@ -547,6 +620,27 @@ export default function NotebooksPage() {
                       />
                     </svg>
                   </button>
+                    <button
+                      type="button"
+                      onClick={() => setSidebarCollapsed(true)}
+                      aria-label="Ocultar barra lateral"
+                      title="Ocultar barra lateral"
+                      className="grid size-8 place-items-center rounded-full border border-border text-text-3 transition hover:border-border-strong hover:bg-surface-2 hover:text-text active:scale-95"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.7"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="size-4"
+                      >
+                        <rect x="3" y="4" width="18" height="16" rx="2" />
+                        <path d="M9 4v16M16 9l-3 3 3 3" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
 
                 <button
@@ -885,11 +979,12 @@ export default function NotebooksPage() {
                   <span className="text-purple-ink">.</span>
                 </span>
               </Link>
-              <button
-                onClick={() => setShowNotebookModal(true)}
-                className="grid size-8 place-items-center rounded-full border border-border text-text-3 transition hover:border-border-strong hover:bg-surface-2 hover:text-text active:scale-95"
-                aria-label="Nuevo notebook"
-              >
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setShowNotebookModal(true)}
+                  className="grid size-8 place-items-center rounded-full border border-border text-text-3 transition hover:border-border-strong hover:bg-surface-2 hover:text-text active:scale-95"
+                  aria-label="Nuevo notebook"
+                >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   fill="none"
@@ -905,6 +1000,27 @@ export default function NotebooksPage() {
                   />
                 </svg>
               </button>
+                <button
+                  type="button"
+                  onClick={() => setSidebarCollapsed(true)}
+                  aria-label="Ocultar barra lateral"
+                  title="Ocultar barra lateral"
+                  className="grid size-8 place-items-center rounded-full border border-border text-text-3 transition hover:border-border-strong hover:bg-surface-2 hover:text-text active:scale-95"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="size-4"
+                  >
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <path d="M9 4v16M16 9l-3 3 3 3" />
+                  </svg>
+                </button>
+              </div>
             </div>
 
             <div className="mt-5 rounded-2xl border border-border bg-surface p-3">
@@ -1540,6 +1656,21 @@ export default function NotebooksPage() {
             <SidebarFooter onOpenSearch={() => setShowSearch(true)} />
           </>
         )}
+            </>
+          )}
+
+          {!sidebarCollapsed && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Ajustar ancho de la barra lateral"
+              title="Arrastra para ajustar el ancho"
+              onPointerDown={startSidebarResize}
+              className="absolute right-0 top-0 z-30 hidden h-full w-2 translate-x-1/2 cursor-col-resize touch-none md:block"
+            >
+              <span className="mx-auto h-full w-px bg-transparent transition hover:bg-brand/50" />
+            </div>
+          )}
         </aside>
       )}
 

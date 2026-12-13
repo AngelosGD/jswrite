@@ -346,7 +346,7 @@ export default function NoteEditor({
               <span className="font-medium text-text-2">Nota rápida</span>
             )}
             <span className="text-text-3/50">/</span>
-            <span className="truncate text-text-3">Nota</span>
+            <span className="truncate text-text-3">{note.title}</span>
           </div>
         </div>
 
